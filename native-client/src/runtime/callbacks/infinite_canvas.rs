@@ -783,6 +783,145 @@ pub(super) fn start_pending_character_parts_extraction(app: &AppWindow, store: &
     }
 }
 
+pub(super) fn persist_ui_extraction_canvas_image(
+    authority: &NamespaceStorageAuthority,
+    prefix: &str,
+    bytes: &[u8],
+) -> Result<PathBuf> {
+    persist_canvas_managed_image(authority, ManagedUserArea::Canvas, prefix, bytes)
+}
+
+pub(super) fn place_ui_extraction_results_on_canvas(
+    app: &AppWindow,
+    store: &Rc<RefCell<Store>>,
+    history: &Rc<RefCell<CanvasController>>,
+    expected_workspace_id: &str,
+    world_x: f32,
+    world_y: f32,
+    result: &UiExtractionSuccess,
+) -> bool {
+    let Some(capture) = CanvasActionCapture::capture(store) else {
+        return false;
+    };
+    if capture.workspace_id != expected_workspace_id {
+        return false;
+    }
+    let edit = apply_canvas_edit(app, store, &capture, |store_mut| {
+        let needed_nodes = 2 + result.elements.len();
+        if store_mut.canvas_notes.len() + needed_nodes > MAX_CANVAS_NODES {
+            show_canvas_capacity_status(app);
+            return None;
+        }
+        history.borrow_mut().record(canvas_snapshot(store_mut));
+        clear_selection(&mut store_mut.canvas_notes);
+        let next_z = store_mut
+            .canvas_notes
+            .iter()
+            .map(|note| note.z_index)
+            .max()
+            .unwrap_or(0)
+            + 1;
+
+        let source_id = Uuid::new_v4().to_string();
+        let src_w = result.canvas_width.max(1) as f32;
+        let src_h = result.canvas_height.max(1) as f32;
+        let src_scale = (360.0 / src_w.max(src_h)).min(1.0);
+        let display_src_w = (src_w * src_scale).max(140.0).round();
+        let display_src_h = (src_h * src_scale).max(140.0).round();
+        let source_note = CanvasNoteData {
+            id: source_id,
+            kind: "image".to_string(),
+            content: format!("UI 原图 ({}×{})", result.canvas_width, result.canvas_height),
+            x: world_x - display_src_w - 40.0,
+            y: world_y - display_src_h / 2.0,
+            width: display_src_w,
+            height: display_src_h,
+            z_index: next_z,
+            image_path: result.source_node_path.clone(),
+            selected: false,
+            ..CanvasNoteData::default()
+        };
+        let container_origin_x = source_note.x + source_note.width + 84.0;
+        let container_origin_y = source_note.y;
+        store_mut.canvas_notes.push(source_note);
+
+        let layout_inputs: Vec<(PixelRect, &str)> = result
+            .elements
+            .iter()
+            .map(|el| {
+                (
+                    PixelRect {
+                        x: el.rect.x,
+                        y: el.rect.y,
+                        width: el.display_width.max(1),
+                        height: el.display_height.max(1),
+                    },
+                    el.element_type.as_str(),
+                )
+            })
+            .collect();
+        let container_layout =
+            layout_ui_elements_in_container(&layout_inputs, container_origin_x, container_origin_y);
+
+        let group_id = Uuid::new_v4().to_string();
+        let group_note = CanvasNoteData {
+            id: group_id.clone(),
+            kind: "group".to_string(),
+            content: format!("UI 拆分容器 · {}件", result.elements.len()),
+            x: container_layout.container_x,
+            y: container_layout.container_y,
+            width: container_layout.container_width,
+            height: container_layout.container_height,
+            parent_group_id: String::new(),
+            z_index: next_z + 1,
+            selected: true,
+            ..CanvasNoteData::default()
+        };
+        store_mut.canvas_notes.push(group_note);
+
+        for (order_index, placed) in container_layout.items.iter().enumerate() {
+            let element = &result.elements[placed.source_index];
+            let note = CanvasNoteData {
+                id: Uuid::new_v4().to_string(),
+                kind: "board-image".to_string(),
+                content: format!(
+                    "{} [{}] {}×{} @({},{}) z:{}",
+                    element.name,
+                    element.element_type,
+                    element.rect.width,
+                    element.rect.height,
+                    element.rect.x,
+                    element.rect.y,
+                    element.z_index
+                ),
+                x: placed.x,
+                y: placed.y,
+                width: placed.width,
+                height: placed.height,
+                parent_group_id: group_id.clone(),
+                z_index: next_z + 2 + order_index as i32,
+                image_path: element.path.clone(),
+                selected: false,
+                ..CanvasNoteData::default()
+            };
+            store_mut.canvas_notes.push(note);
+        }
+
+        let _ = fit_groups_to_children(&mut store_mut.canvas_notes);
+        sync_canvas_selection(app, store_mut);
+        let state = app.global::<AppState>();
+        state.set_canvas_selected_id(group_id.into());
+        state.set_canvas_selected_link_id("".into());
+        sync_history_state(app, &history.borrow());
+        Some(result.elements.len())
+    });
+    let Some(edit) = edit else {
+        return false;
+    };
+    finish_canvas_edit(app, edit);
+    true
+}
+
 fn poll_canvas_element_extraction(
     app_weak: Weak<AppWindow>,
     store: Rc<RefCell<Store>>,

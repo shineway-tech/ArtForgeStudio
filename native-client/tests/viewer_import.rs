@@ -53,7 +53,7 @@ fn import_waits_for_a_workflow_choice_and_cancel_preserves_the_viewer() {
     );
     assert_eq!(
         ElementHandle::find_by_element_type_name(&app, "FreeCanvasCard").count(),
-        8
+        13
     );
     for card in ElementHandle::find_by_element_type_name(&app, "FreeCanvasCard") {
         let pos = card.absolute_position();
@@ -92,6 +92,11 @@ fn import_waits_for_a_workflow_choice_and_cancel_preserves_the_viewer() {
         "character-age",
         "character-body",
         "building-derivation",
+        "character-multi-direction",
+        "scene-composition",
+        "skill-icon-generator",
+        "character-split",
+        "ui-extraction",
         "infinite-canvas",
     ]
     .into_iter()

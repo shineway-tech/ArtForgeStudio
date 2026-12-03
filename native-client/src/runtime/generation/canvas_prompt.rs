@@ -1,5 +1,5 @@
 // AI-creation prompts are independent of workbench category and composition controls.
-pub(super) fn build_canvas_generation_prompt(
+pub(crate) fn build_canvas_generation_prompt(
     prompt: &str,
     ratio: &str,
     quality: &str,

@@ -102,6 +102,7 @@ pub(super) fn run() -> Result<()> {
     let reference_shutdown = shutdown_reference_workers();
     let enhancement_shutdown = shutdown_enhancement_workers();
     let cutout_shutdown = shutdown_cutout_workers();
+    let ui_extraction_shutdown = shutdown_ui_extraction_workers();
     let canvas_shutdown = drain_canvas_workers_for_shutdown();
     let activation_shutdown=match &context.account_transition {
         Some(coordinator)=>coordinator.shutdown(),None=>Ok(()),
@@ -117,6 +118,7 @@ pub(super) fn run() -> Result<()> {
     reference_shutdown?;
     enhancement_shutdown?;
     cutout_shutdown?;
+    ui_extraction_shutdown?;
     canvas_shutdown?;
     activation_shutdown?;
     result?;
@@ -658,6 +660,7 @@ pub(super) fn wire_callbacks(app: &AppWindow, context: AppContext) {
     wire_reference_callbacks(app, context.clone());
     wire_prompt_preview_callbacks(app);
     wire_generation_callbacks(app, context.clone());
+    wire_ui_extraction_callbacks(app, context.clone());
     wire_prompt_task_recovery_callbacks(app, context.clone());
     wire_viewer_callbacks(app, context.clone());
     wire_video_generation_callbacks(app, context.clone());
@@ -675,6 +678,7 @@ fn observe_required_upgrade(weak: Weak<AppWindow>, context: AppContext) {
         cancel_reference_workers_for_upgrade();
         cancel_enhancement_workers_for_upgrade();
         cancel_cutout_workers_for_upgrade();
+        cancel_active_ui_extraction();
         // Revocation UI is outside ordinary admission and outside the latch lock.
         // The process-wide upgrade applies to the identity currently published,
         // never a late request's owner or an inferred logout target.

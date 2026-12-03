@@ -1330,6 +1330,12 @@ component CanvasNodeCard {
         animate border-color { duration: AppState.reduced-motion ? 0ms : 600ms; easing: ease-in-out; }
 
         if root.can-connect() && root.zoom-percent >= 30: Rectangle {
+            visible: !root.is-board-image()
+                || root.node-selected()
+                || node-drag-touch.has-hover
+                || input-connector-touch.has-hover
+                || output-connector-touch.has-hover
+                || root.connection-source-id != "";
             width: max(12px, 14px * root.node-scale());
             height: self.width;
             x: -self.width / 2;
@@ -1344,6 +1350,12 @@ component CanvasNodeCard {
                 : (root.connection-source-id != "" && root.connection-source-id != root.note.id ? AppTheme.accent.with-alpha(0.72) : AppTheme.accent);
         }
         if root.can-connect() && root.zoom-percent >= 30: Rectangle {
+            visible: !root.is-board-image()
+                || root.node-selected()
+                || node-drag-touch.has-hover
+                || input-connector-touch.has-hover
+                || output-connector-touch.has-hover
+                || root.connection-source-id != "";
             width: max(12px, 14px * root.node-scale());
             height: self.width;
             x: parent.width - self.width / 2;
@@ -1406,7 +1418,7 @@ component CanvasNodeCard {
             x: 0px;
             y: 0px;
             width: parent.width;
-            height: root.note.kind == "group" ? max(36px, 48px * root.node-scale()) : 0px;
+            height: root.note.kind == "group" ? max(24px, 48px * root.node-scale()) : 0px;
             background: transparent;
             border-radius: 0px;
             Text {
@@ -2993,6 +3005,19 @@ export component InfiniteCanvasPage {
             AppState.canvas-workflow-hint = AppState.en
                 ? "Upload one character illustration to extract facial features and body parts as transparent PNGs"
                 : "上传一张角色立绘，拆出五官、身体、服饰和特效的透明 PNG";
+        } else if workflow-id == "ui-extraction" {
+            AppState.asset-type = "ui";
+            AppState.ratio = "16:9";
+            AppState.count = 1;
+            AppState.mode = "game";
+            AppState.canvas-workflow-title = AppState.en ? "UI Extractor" : "提取UI";
+            AppState.canvas-workflow-artwork = @image-url("../../assets/free-canvas/ui-extraction.png");
+            AppState.canvas-workflow-template = AppState.en
+                ? "UI extraction specification:"
+                : "提取UI规范：";
+            AppState.canvas-workflow-hint = AppState.en
+                ? "Upload one UI screenshot to detect and cut out UI elements with a zero-alignment restore bundle"
+                : "上传一张 UI 界面图，自动识别并抠出各 UI 元素，输出前端与游戏引擎零对位复原包";
         } else if workflow-id == "character-multi-direction" {
             AppState.asset-type = "character";
             AppState.ratio = "4:3";
@@ -3060,10 +3085,27 @@ export component InfiniteCanvasPage {
         if AppState.canvas-workflow-id == "character-split" {
             return AppState.en ? "Upload one character illustration first" : "请先上传一张角色立绘";
         }
+        if AppState.canvas-workflow-id == "ui-extraction" {
+            return AppState.en ? "Upload one UI image first" : "请先上传一张需要提取的 UI 图片";
+        }
         return AppState.en ? "Upload a subject reference image first" : "请先上传主体参考图";
     }
 
     function generate-workflow() {
+        if AppState.canvas-workflow-id == "ui-extraction" {
+            if AppState.canvas-ui-extracting {
+                AppState.stop-ui-extraction();
+                return;
+            }
+            if AppState.references.length != 1 {
+                AppState.generation-status = AppState.en ? "Upload exactly one UI image" : "请只上传一张需要提取的 UI 图片";
+                return;
+            }
+            let world-x = (canvas.width / 2 - root.pan-x) * 100 / root.zoom-percent;
+            let world-y = ((canvas.height - (canvas-workflow-dock.height - 23px)) / 2 - root.pan-y) * 100 / root.zoom-percent;
+            AppState.start-ui-extraction(AppState.canvas-workflow-prompt, world-x / 1px, world-y / 1px);
+            return;
+        }
         if AppState.generating {
             AppState.stop-generation();
             return;
@@ -3548,6 +3590,65 @@ export component InfiniteCanvasPage {
                 }
             }
 
+            ui-extraction-feedback := Rectangle {
+                visible: AppState.canvas-ui-extracting && AppState.canvas-workflow-id == "ui-extraction";
+                x: max(16px, (parent.width - self.width) / 2);
+                y: 16px;
+                width: min(480px, parent.width - 32px);
+                height: 82px;
+                background: AppTheme.panel.with-alpha(0.98);
+                border-radius: 12px;
+                border-width: 2px;
+                border-color: AppTheme.accent;
+
+                LoadingDots {
+                    x: 14px;
+                    y: (parent.height - self.height) / 2;
+                }
+                Text {
+                    x: 64px;
+                    y: 12px;
+                    width: parent.width - 80px;
+                    height: 24px;
+                    text: (AppState.en ? "Extracting UI elements (" : "正在提取 UI 元素（") + AppState.canvas-ui-extraction-progress + (AppState.en ? "%)" : "%）");
+                    color: AppTheme.text;
+                    font-size: 14px;
+                    font-weight: 600;
+                    vertical-alignment: center;
+                    wrap: no-wrap;
+                    overflow: elide;
+                }
+                Text {
+                    x: 64px;
+                    y: 38px;
+                    width: parent.width - 80px;
+                    height: 22px;
+                    text: AppState.canvas-ui-extraction-message;
+                    color: AppTheme.muted;
+                    font-size: 12px;
+                    font-weight: 400;
+                    vertical-alignment: center;
+                    wrap: no-wrap;
+                    overflow: elide;
+                }
+                Rectangle {
+                    x: 64px;
+                    y: 66px;
+                    width: parent.width - 80px;
+                    height: 4px;
+                    border-radius: 2px;
+                    background: #2f3344;
+                    Rectangle {
+                        x: 0px;
+                        y: 0px;
+                        width: parent.width * max(0, min(100, AppState.canvas-ui-extraction-progress)) / 100;
+                        height: parent.height;
+                        border-radius: 2px;
+                        background: AppTheme.accent;
+                    }
+                }
+            }
+
             processing-feedback := Rectangle {
                 visible: AppState.canvas-extraction-loading-node-id != ""
                     || AppState.canvas-split-loading-node-id != "";
@@ -3958,7 +4059,7 @@ export component InfiniteCanvasPage {
                     }
                 }
 
-                if AppState.references.length < (AppState.canvas-workflow-id == "character-split" ? 1 : 8) && !root.workflow-composer-collapsed: Rectangle {
+                if AppState.references.length < ((AppState.canvas-workflow-id == "character-split" || AppState.canvas-workflow-id == "ui-extraction") ? 1 : 8) && !root.workflow-composer-collapsed: Rectangle {
                     x: 14px;
                     y: 117px;
                     width: 42px;
@@ -3998,7 +4099,7 @@ export component InfiniteCanvasPage {
 
                 for reference[index] in AppState.references: Rectangle {
                     visible: !root.workflow-composer-collapsed;
-                    x: (AppState.canvas-workflow-id == "character-split" ? 14px : 62px) + index * 48px;
+                    x: ((AppState.canvas-workflow-id == "character-split" || AppState.canvas-workflow-id == "ui-extraction") ? 14px : 62px) + index * 48px;
                     y: 117px;
                     width: 42px;
                     height: 42px;
@@ -4146,7 +4247,7 @@ export component InfiniteCanvasPage {
                         }
                     }
                     quality-control := Rectangle {
-                        visible: AppState.canvas-workflow-id != "character-split";
+                        visible: AppState.canvas-workflow-id != "character-split" && AppState.canvas-workflow-id != "ui-extraction";
                         x: 140px;
                         width: 138px;
                         height: parent.height;
@@ -4170,7 +4271,8 @@ export component InfiniteCanvasPage {
                             && AppState.canvas-workflow-id != "scene-composition"
                             && AppState.canvas-workflow-id != "character-multi-direction"
                             && AppState.canvas-workflow-id != "character-split"
-                            && AppState.canvas-workflow-id != "skill-icon-generator";
+                            && AppState.canvas-workflow-id != "skill-icon-generator"
+                            && AppState.canvas-workflow-id != "ui-extraction";
                         x: 286px;
                         width: 190px;
                         height: parent.height;
@@ -4455,6 +4557,126 @@ export component InfiniteCanvasPage {
                             clicked => { workflow-action-popup.show(); }
                         }
                     }
+                    ui-extraction-controls := Rectangle {
+                        visible: AppState.canvas-workflow-id == "ui-extraction";
+                        x: 140px;
+                        width: 416px;
+                        height: parent.height;
+                        background: transparent;
+
+                        ui-reasoning-model-control := Rectangle {
+                            x: 0px;
+                            width: 148px;
+                            height: parent.height;
+                            background: ui-reasoning-model-touch.has-hover ? #302e38 : #25242b;
+                            border-radius: 8px;
+                            border-width: 1px;
+                            border-color: ui-reasoning-model-touch.has-hover ? #6e63ef : #504d58;
+                            accessible-role: button;
+                            accessible-label: AppState.en ? "Select reasoning model" : "切换推理模型";
+                            accessible-action-default => { workflow-reasoning-model-popup.show(); }
+                            Image { x: 9px; y: 8px; width: 15px; height: 15px; source: @image-url("../../assets/icons/models.svg"); colorize: #58e6a9; image-fit: contain; }
+                            Text {
+                                x: 29px;
+                                width: parent.width - 49px;
+                                height: parent.height;
+                                text: AppState.reasoning-model-name == "" ? (AppState.en ? "Select model" : "选择推理模型") : AppState.reasoning-model-name;
+                                color: #e8e5ed;
+                                font-size: 11px;
+                                font-weight: 400;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                            Image { x: parent.width - 17px; y: 11px; width: 9px; height: 9px; source: @image-url("../../assets/icons/dropdown.svg"); colorize: #8f8c96; image-fit: contain; }
+                            ui-reasoning-model-touch := TouchArea {
+                                width: parent.width;
+                                height: parent.height;
+                                mouse-cursor: pointer;
+                                clicked => { workflow-reasoning-model-popup.show(); }
+                            }
+                        }
+
+                        ui-export-bundle-button := Rectangle {
+                            x: 154px;
+                            width: 148px;
+                            height: parent.height;
+                            property <bool> ready: AppState.canvas-ui-bundle-dir != "" && !AppState.canvas-ui-extracting;
+                            opacity: self.ready ? 1.0 : 0.45;
+                            background: self.ready
+                                ? (ui-export-bundle-touch.has-hover ? #1d4d3e : #163c31)
+                                : #25242b;
+                            border-radius: 8px;
+                            border-width: 1px;
+                            border-color: self.ready ? AppTheme.accent : #504d58;
+                            accessible-role: button;
+                            accessible-label: AppState.en ? "Export UI restore bundle" : "导出前端复原包";
+                            accessible-action-default => { if self.ready { AppState.export-ui-extraction-bundle(); } }
+                            Image { x: 9px; y: 8px; width: 15px; height: 15px; source: @image-url("../../assets/icons/download.svg"); colorize: parent.ready ? #8affcc : #8f8c96; image-fit: contain; }
+                            Text {
+                                x: 28px;
+                                width: parent.width - 34px;
+                                height: parent.height;
+                                text: AppState.en
+                                    ? (AppState.canvas-ui-bundle-count > 0 ? "Export (" + AppState.canvas-ui-bundle-count + ")" : "Export Bundle")
+                                    : (AppState.canvas-ui-bundle-count > 0 ? "导出复原包 (" + AppState.canvas-ui-bundle-count + ")" : "导出复原包");
+                                color: parent.ready ? #e6fff4 : #a9a6b0;
+                                font-size: 11px;
+                                font-weight: 500;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                            ui-export-bundle-touch := TouchArea {
+                                width: parent.width;
+                                height: parent.height;
+                                mouse-cursor: parent.ready ? pointer : default;
+                                clicked => {
+                                    if parent.ready {
+                                        AppState.export-ui-extraction-bundle();
+                                    }
+                                }
+                            }
+                        }
+
+                        ui-preview-bundle-button := Rectangle {
+                            x: 308px;
+                            width: 106px;
+                            height: parent.height;
+                            property <bool> ready: AppState.canvas-ui-bundle-dir != "" && !AppState.canvas-ui-extracting;
+                            opacity: self.ready ? 1.0 : 0.45;
+                            background: self.ready
+                                ? (ui-preview-bundle-touch.has-hover ? #302e38 : #25242b)
+                                : #25242b;
+                            border-radius: 8px;
+                            border-width: 1px;
+                            border-color: self.ready ? (ui-preview-bundle-touch.has-hover ? #766aff : #565269) : #504d58;
+                            accessible-role: button;
+                            accessible-label: AppState.en ? "Preview UI restore" : "1:1 复原预览";
+                            accessible-action-default => { if self.ready { AppState.preview-ui-extraction-bundle(); } }
+                            Image { x: 9px; y: 8px; width: 15px; height: 15px; source: @image-url("../../assets/icons/eye.svg"); colorize: parent.ready ? #c8c1ff : #8f8c96; image-fit: contain; }
+                            Text {
+                                x: 28px;
+                                width: parent.width - 34px;
+                                height: parent.height;
+                                text: AppState.en ? "1:1 Preview" : "1:1 复原预览";
+                                color: parent.ready ? #e8e5ed : #a9a6b0;
+                                font-size: 11px;
+                                font-weight: 400;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                            ui-preview-bundle-touch := TouchArea {
+                                width: parent.width;
+                                height: parent.height;
+                                mouse-cursor: parent.ready ? pointer : default;
+                                clicked => {
+                                    if parent.ready {
+                                        AppState.preview-ui-extraction-bundle();
+                                    }
+                                }
+                            }
+                        }
+                    }
+
                     clear-workflow-action := Rectangle {
                         x: parent.width - 170px;
                         width: 80px;
@@ -4481,10 +4703,12 @@ export component InfiniteCanvasPage {
                     y: 169px;
                     width: 72px;
                     height: 32px;
-                    property <bool> disabled: !AppState.generating
-                        && (AppState.image-model == ""
-                            || (AppState.canvas-workflow-id == ""
-                                && AppState.canvas-workflow-prompt == ""));
+                    property <bool> disabled: AppState.canvas-workflow-id == "ui-extraction"
+                        ? (!AppState.canvas-ui-extracting && (AppState.reasoning-model == "" || AppState.references.length != 1))
+                        : (!AppState.generating
+                            && (AppState.image-model == ""
+                                || (AppState.canvas-workflow-id == ""
+                                    && AppState.canvas-workflow-prompt == "")));
                     opacity: self.disabled ? 0.46 : 1;
                     background: self.disabled
                         ? #4c4b50
@@ -4504,7 +4728,7 @@ export component InfiniteCanvasPage {
                         y: 8px;
                         width: 15px;
                         height: 15px;
-                        source: AppState.generating
+                        source: (AppState.canvas-workflow-id == "ui-extraction" ? AppState.canvas-ui-extracting : AppState.generating)
                             ? @image-url("../../assets/icons/close.svg")
                             : @image-url("../../assets/icons/generation.svg");
                         colorize: #e4e1ea;
@@ -4515,9 +4739,13 @@ export component InfiniteCanvasPage {
                         y: 0px;
                         width: parent.width - 32px;
                         height: parent.height;
-                        text: AppState.generating
-                            ? (AppState.en ? "Stop" : "停止")
-                            : AppState.generation-estimated-credit-cost;
+                        text: AppState.canvas-workflow-id == "ui-extraction"
+                            ? (AppState.canvas-ui-extracting
+                                ? (AppState.en ? "Stop" : "停止")
+                                : (AppState.en ? "Extract" : "提取"))
+                            : (AppState.generating
+                                ? (AppState.en ? "Stop" : "停止")
+                                : AppState.generation-estimated-credit-cost);
                         color: #f1eef5;
                         font-size: 12px;
                         font-weight: 500;
@@ -4905,7 +5133,7 @@ export component InfiniteCanvasPage {
         x: max(12px, min(root.width - self.width - 12px, canvas.x + canvas-workflow-dock.x + canvas-workflow-dock.width - self.width));
         y: max(12px, canvas.y + canvas-workflow-dock.y - self.height - 12px);
         width: 843px;
-        height: 458px;
+        height: 590px;
         close-policy: close-on-click-outside;
 
         Rectangle {
@@ -4940,6 +5168,16 @@ export component InfiniteCanvasPage {
                 vertical-alignment: center;
             }
 
+            CanvasWorkflowQuickCard {
+                x: 16px;
+                y: 454px;
+                workflow-id: "ui-extraction";
+                title: AppState.en ? "UI Extractor" : "提取UI";
+                description: AppState.en ? "Transparent UI parts + zero-alignment restore bundle" : "AI 抠出 UI 元素与前端零对位复原包";
+                artwork: @image-url("../../assets/free-canvas/ui-extraction.png");
+                selected: AppState.canvas-workflow-id == self.workflow-id;
+                clicked => { root.switch-workflow("ui-extraction"); workflow-switch-popup.close(); }
+            }
             CanvasWorkflowQuickCard {
                 x: 637px;
                 y: 322px;
@@ -5148,18 +5386,18 @@ export component InfiniteCanvasPage {
                 clicked => { workflow-reference-assets-popup.close(); }
             }
 
-            if AppState.assets.length > 0: asset-picker-scroll := Flickable {
+            if AppState.asset-picker-items.length > 0: asset-picker-scroll := Flickable {
                 x: 22px;
                 y: 84px;
                 width: parent.width - 44px;
                 height: parent.height - 106px;
                 viewport-width: self.width;
-                property <int> columns: max(2, floor((self.width + 14px) / 176px));
+                property <int> columns: 6;
                 property <length> card-width: (self.width - (self.columns - 1) * 14px) / self.columns;
                 property <length> row-height: self.card-width + 40px;
-                viewport-height: max(self.height, ceil(AppState.assets.length / self.columns) * self.row-height);
+                viewport-height: max(self.height, ceil(AppState.asset-picker-items.length / self.columns) * self.row-height);
 
-                for asset[index] in AppState.assets: asset-choice := Rectangle {
+                for asset[index] in AppState.asset-picker-items: asset-choice := Rectangle {
                     x: Math.mod(index, asset-picker-scroll.columns) * (asset-picker-scroll.card-width + 14px);
                     y: floor(index / asset-picker-scroll.columns) * asset-picker-scroll.row-height;
                     width: asset-picker-scroll.card-width;
@@ -5215,7 +5453,7 @@ export component InfiniteCanvasPage {
                     }
                 }
             }
-            if AppState.assets.length == 0: Text {
+            if AppState.asset-picker-items.length == 0: Text {
                 x: 30px;
                 y: 110px;
                 width: parent.width - 60px;
@@ -5248,51 +5486,58 @@ export component InfiniteCanvasPage {
             drop-shadow-color: #00000088;
             drop-shadow-offset-y: 6px;
 
-            if AppState.model-image-options.length > 0: VerticalLayout {
-                padding: 6px;
-                spacing: 4px;
-                for model in AppState.model-image-options: Rectangle {
-                    height: 38px;
-                    background: workflow-model-option-touch.has-hover
-                        ? #37333f
-                        : (AppState.image-model == model.code ? #302c48 : transparent);
-                    border-radius: 7px;
-                    Image {
-                        x: 10px;
-                        y: 11px;
-                        width: 16px;
-                        height: 16px;
-                        source: @image-url("../../assets/icons/models.svg");
-                        colorize: AppState.image-model == model.code ? #b8afff : #ddd9e4;
-                        image-fit: contain;
-                    }
-                    Text {
-                        x: 36px;
-                        width: parent.width - 68px;
-                        height: parent.height;
-                        text: model.name;
-                        color: #f0edf4;
-                        font-size: 12px;
-                        vertical-alignment: center;
-                        wrap: no-wrap;
-                        overflow: elide;
-                    }
-                    if AppState.image-model == model.code: Image {
-                        x: parent.width - 25px;
-                        y: 12px;
-                        width: 14px;
-                        height: 14px;
-                        source: @image-url("../../assets/icons/check.svg");
-                        colorize: #b8afff;
-                        image-fit: contain;
-                    }
-                    workflow-model-option-touch := TouchArea {
-                        width: parent.width;
-                        height: parent.height;
-                        mouse-cursor: pointer;
-                        clicked => {
-                            AppState.select-image-model(model.code);
-                            workflow-model-popup.close();
+            if AppState.model-image-options.length > 0: Flickable {
+                width: parent.width;
+                height: parent.height;
+                viewport-width: parent.width;
+                viewport-height: 12px + AppState.model-image-options.length * 42px;
+                VerticalLayout {
+                    width: parent.width;
+                    padding: 6px;
+                    spacing: 4px;
+                    for model in AppState.model-image-options: Rectangle {
+                        height: 38px;
+                        background: workflow-model-option-touch.has-hover
+                            ? #37333f
+                            : (AppState.image-model == model.code ? #302c48 : transparent);
+                        border-radius: 7px;
+                        Image {
+                            x: 10px;
+                            y: 11px;
+                            width: 16px;
+                            height: 16px;
+                            source: @image-url("../../assets/icons/models.svg");
+                            colorize: AppState.image-model == model.code ? #b8afff : #ddd9e4;
+                            image-fit: contain;
+                        }
+                        Text {
+                            x: 36px;
+                            width: parent.width - 68px;
+                            height: parent.height;
+                            text: model.name;
+                            color: #f0edf4;
+                            font-size: 12px;
+                            vertical-alignment: center;
+                            wrap: no-wrap;
+                            overflow: elide;
+                        }
+                        if AppState.image-model == model.code: Image {
+                            x: parent.width - 25px;
+                            y: 12px;
+                            width: 14px;
+                            height: 14px;
+                            source: @image-url("../../assets/icons/check.svg");
+                            colorize: #b8afff;
+                            image-fit: contain;
+                        }
+                        workflow-model-option-touch := TouchArea {
+                            width: parent.width;
+                            height: parent.height;
+                            mouse-cursor: pointer;
+                            clicked => {
+                                AppState.select-image-model(model.code);
+                                workflow-model-popup.close();
+                            }
                         }
                     }
                 }
@@ -5320,6 +5565,110 @@ export component InfiniteCanvasPage {
                     mouse-cursor: pointer;
                     clicked => {
                         workflow-model-popup.close();
+                        AppState.settings-section = "models";
+                        AppState.navigate("settings");
+                    }
+                }
+            }
+        }
+    }
+
+    workflow-reasoning-model-popup := PopupWindow {
+        x: canvas.x + canvas-workflow-dock.x + 154px;
+        y: canvas.y + canvas-workflow-dock.y + 161px - self.height;
+        width: 270px;
+        height: min(270px, max(58px, 12px + AppState.model-reasoning-options.length * 42px));
+        close-policy: close-on-click-outside;
+
+        Rectangle {
+            background: #211f26;
+            border-radius: 10px;
+            border-width: 1px;
+            border-color: #514d5c;
+            clip: true;
+            drop-shadow-blur: 18px;
+            drop-shadow-color: #00000088;
+            drop-shadow-offset-y: 6px;
+
+            if AppState.model-reasoning-options.length > 0: Flickable {
+                width: parent.width;
+                height: parent.height;
+                viewport-width: parent.width;
+                viewport-height: 12px + AppState.model-reasoning-options.length * 42px;
+                VerticalLayout {
+                    width: parent.width;
+                    padding: 6px;
+                    spacing: 4px;
+                    for model in AppState.model-reasoning-options: Rectangle {
+                        height: 38px;
+                        background: workflow-reasoning-option-touch.has-hover
+                            ? #37333f
+                            : (AppState.reasoning-model == model.code ? #302c48 : transparent);
+                        border-radius: 7px;
+                        Image {
+                            x: 10px;
+                            y: 11px;
+                            width: 16px;
+                            height: 16px;
+                            source: @image-url("../../assets/icons/models.svg");
+                            colorize: AppState.reasoning-model == model.code ? #58e6a9 : #ddd9e4;
+                            image-fit: contain;
+                        }
+                        Text {
+                            x: 36px;
+                            width: parent.width - 68px;
+                            height: parent.height;
+                            text: model.name;
+                            color: #f0edf4;
+                            font-size: 12px;
+                            vertical-alignment: center;
+                            wrap: no-wrap;
+                            overflow: elide;
+                        }
+                        if AppState.reasoning-model == model.code: Image {
+                            x: parent.width - 25px;
+                            y: 12px;
+                            width: 14px;
+                            height: 14px;
+                            source: @image-url("../../assets/icons/check.svg");
+                            colorize: #58e6a9;
+                            image-fit: contain;
+                        }
+                        workflow-reasoning-option-touch := TouchArea {
+                            width: parent.width;
+                            height: parent.height;
+                            mouse-cursor: pointer;
+                            clicked => {
+                                AppState.select-reasoning-model(model.code);
+                                workflow-reasoning-model-popup.close();
+                            }
+                        }
+                    }
+                }
+            }
+
+            if AppState.model-reasoning-options.length == 0: Rectangle {
+                x: 6px;
+                y: 6px;
+                width: parent.width - 12px;
+                height: parent.height - 12px;
+                background: workflow-empty-reasoning-touch.has-hover ? #37333f : transparent;
+                border-radius: 7px;
+                Text {
+                    x: 12px;
+                    width: parent.width - 24px;
+                    height: parent.height;
+                    text: AppState.en ? "Configure a reasoning model" : "前往模型管理配置";
+                    color: #f0edf4;
+                    font-size: 12px;
+                    vertical-alignment: center;
+                }
+                workflow-empty-reasoning-touch := TouchArea {
+                    width: parent.width;
+                    height: parent.height;
+                    mouse-cursor: pointer;
+                    clicked => {
+                        workflow-reasoning-model-popup.close();
                         AppState.settings-section = "models";
                         AppState.navigate("settings");
                     }

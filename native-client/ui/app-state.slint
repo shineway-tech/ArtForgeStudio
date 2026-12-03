@@ -350,6 +350,11 @@ export global AppState {
     in-out property <string> canvas-split-loading-node-id: "";
     // Transient UI-only state used while elements are extracted from the current image.
     in-out property <string> canvas-extraction-loading-node-id: "";
+    in-out property <bool> canvas-ui-extracting: false;
+    in-out property <int> canvas-ui-extraction-progress: 0;
+    in-out property <string> canvas-ui-extraction-message: "";
+    in-out property <string> canvas-ui-bundle-dir: "";
+    in-out property <int> canvas-ui-bundle-count: 0;
     in-out property <string> canvas-selected-link-id: "";
     in-out property <int> canvas-selected-count: 0;
     in-out property <float> canvas-focus-x: 0;
@@ -481,6 +486,9 @@ export global AppState {
     in-out property <[AssetItem]> generation-col-3: [];
     in-out property <[AssetItem]> generation-col-4: [];
     in-out property <[AssetItem]> assets: [];
+    // The asset picker must keep the complete saved-asset list. The workspace
+    // gallery is virtualized and may only expose the current viewport window.
+    in-out property <[AssetItem]> asset-picker-items: [];
     in-out property <[AssetGroup]> asset-groups: [];
     in-out property <[GalleryPlacement]> asset-layout-items: [];
     in-out property <[GalleryHeader]> asset-layout-headers: [];
@@ -1014,6 +1022,10 @@ export global AppState {
     callback show-canvas-node-info(string);
     callback choose-canvas-node-image(string);
     callback extract-canvas-ui-elements(string);
+    callback start-ui-extraction(string, float, float);
+    callback stop-ui-extraction();
+    callback export-ui-extraction-bundle();
+    callback preview-ui-extraction-bundle();
     callback canvas-split-positions(int) -> [float];
     callback split-canvas-image(string, string, string, [float], [float]);
     callback save-canvas-image(string);

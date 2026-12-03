@@ -1511,6 +1511,7 @@ fn release_inactive_page_images(state: &AppState, target_page: &str) {
         invalidate_virtual_gallery(PreviewCollection::Assets);
         state.set_asset_visible_limit(GALLERY_PAGE_SIZE);
         state.set_assets(ModelRc::new(VecModel::<AssetItem>::default()));
+        state.set_asset_picker_items(ModelRc::new(VecModel::<AssetItem>::default()));
         state.set_asset_groups(ModelRc::new(VecModel::<AssetGroup>::default()));
         state.set_asset_layout_items(ModelRc::new(VecModel::default()));
         state.set_asset_layout_headers(ModelRc::new(VecModel::default()));
@@ -2979,6 +2980,20 @@ mod virtual_gallery_tests {
     }
 
     #[test]
+    fn asset_picker_projection_keeps_every_saved_asset() {
+        let store = Store {
+            assets: (0..37).map(gallery_asset).collect(),
+            ..Store::default()
+        };
+
+        let picker_items = asset_picker_views(&store, &BTreeMap::new());
+
+        assert_eq!(picker_items.len(), store.assets.len());
+        assert_eq!(picker_items.first().map(|item| item.id.as_str()), Some("asset-0"));
+        assert_eq!(picker_items.last().map(|item| item.id.as_str()), Some("asset-36"));
+    }
+
+    #[test]
     fn ten_thousand_gallery_items_publish_a_bounded_viewport_window() {
         let store = Store {
             assets: (0..10_000).map(gallery_asset).collect(),
@@ -3148,6 +3163,13 @@ pub(super) fn video_source_asset<'a>(store:&'a Store,output:&SavedVideoOutput)->
 pub(super) fn push_assets(app: &AppWindow, store: &Store) {
     push_video_assets(app, store);
     let state = app.global::<AppState>();
+    let existing_previews = merge_gallery_preview_images(
+        gallery_preview_images(&state.get_assets()),
+        gallery_preview_images(&state.get_asset_picker_items()),
+    );
+    let picker_items = asset_picker_views(store, &existing_previews);
+    let picker_sources = store.assets.iter().collect::<Vec<_>>();
+    state.set_asset_picker_items(ModelRc::new(VecModel::from(picker_items)));
     state.set_asset_character_count(count_assets(store, "character"));
     state.set_asset_scene_count(count_assets(store, "scene"));
     state.set_asset_ui_count(count_assets(store, "ui"));
@@ -3158,6 +3180,7 @@ pub(super) fn push_assets(app: &AppWindow, store: &Store) {
     state.set_asset_visible_limit(store.assets.len().min(i32::MAX as usize) as i32);
     invalidate_virtual_gallery(PreviewCollection::Assets);
     refresh_virtual_gallery(app, store, PreviewCollection::Assets);
+    schedule_gallery_previews(app, &picker_sources, PreviewCollection::Assets, &existing_previews);
 }
 
 pub(super) fn push_generations(app: &AppWindow, store: &Store) {
@@ -3703,6 +3726,27 @@ fn gallery_preview_images(items: &ModelRc<AssetItem>) -> BTreeMap<(String, Strin
         .collect()
 }
 
+fn merge_gallery_preview_images(
+    mut primary: BTreeMap<(String, String), Image>,
+    secondary: BTreeMap<(String, String), Image>,
+) -> BTreeMap<(String, String), Image> {
+    for (key, image) in secondary {
+        primary.entry(key).or_insert(image);
+    }
+    primary
+}
+
+fn asset_picker_views(
+    store: &Store,
+    previews: &BTreeMap<(String, String), Image>,
+) -> Vec<AssetItem> {
+    store
+        .assets
+        .iter()
+        .map(|asset| to_asset_view_with_previews(asset, previews))
+        .collect()
+}
+
 fn to_asset_view_with_previews(
     asset: &AssetData,
     previews: &BTreeMap<(String, String), Image>,
@@ -4187,6 +4231,12 @@ pub(super) fn apply_gallery_preview(app: &AppWindow, target: &PreviewTarget, ima
                     &image,
                 );
             }
+            update_asset_preview_rows(
+                &state.get_asset_picker_items(),
+                &target.asset_id,
+                &target.source_path,
+                &image,
+            );
         }
         PreviewCollection::Generations => {
             let items = state.get_generations();

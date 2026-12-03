@@ -43,7 +43,7 @@ impl ReferenceTarget{
     fn rows_mut<'a>(&self,store:&'a mut Store)->&'a mut Vec<ReferenceData>{match self{
         Self::Category(category)=>references_for_category_mut(&mut store.references,category),Self::Canvas(_)=>&mut store.canvas_references,Self::NativePage(_)|Self::NativeViewer{..}=>&mut store.canvas_references,
     }}
-    fn limit(&self)->usize{match self{Self::Category(category)=>max_reference_images_for_category(category),Self::Canvas(workspace) if workspace=="character-split"=>1,Self::Canvas(_)|Self::NativePage(_)|Self::NativeViewer{..}=>MAX_REFERENCE_IMAGES}}
+    fn limit(&self)->usize{match self{Self::Category(category)=>max_reference_images_for_category(category),Self::Canvas(workspace) if matches!(workspace.as_str(),"character-split"|"ui-extraction")=>1,Self::Canvas(_)|Self::NativePage(_)|Self::NativeViewer{..}=>MAX_REFERENCE_IMAGES}}
 }
 #[derive(Clone)]
 struct ReferenceCapture{persistence:PrivatePersistence,scope:SessionScope,target:ReferenceTarget,require_target:bool}

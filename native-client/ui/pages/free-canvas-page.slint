@@ -207,6 +207,11 @@ component FreeCanvasCard {
                     AppState.ratio = "4:3";
                     AppState.count = 1;
                     AppState.mode = "game";
+                } else if root.card-id == "ui-extraction" {
+                    AppState.asset-type = "ui";
+                    AppState.ratio = "16:9";
+                    AppState.count = 1;
+                    AppState.mode = "game";
                 } else if root.card-id == "character-multi-direction" {
                     AppState.asset-type = "character";
                     AppState.ratio = "4:3";
@@ -492,6 +497,23 @@ export component FreeCanvasPage {
             }
             FreeCanvasCard {
                 x: (root.card-width() + root.card-gap()) * (root.import-mode ? 1 : 2);
+                y: (root.card-height() + root.card-gap()) * 2;
+                width: root.card-width();
+                height: root.card-height();
+                card-id: "ui-extraction";
+                import-mode: root.import-mode;
+                import-workflow(id, title, template, hint, artwork) => { root.import-workflow(id, title, template, hint, artwork); }
+                title: AppState.en ? "UI Extractor" : "提取UI";
+                description: AppState.en ? "Extract transparent UI elements with zero-alignment restore bundle" : "AI 识别并抠出 UI 元素，生成前端与引擎零对位复原包";
+                category: "ui";
+                artwork: @image-url("../../assets/free-canvas/ui-extraction.png");
+                prompt-zh: "提取UI规范：";
+                prompt-en: "UI extraction specification:";
+                hint-zh: "上传一张 UI 界面图，自动识别并抠出各 UI 元素，输出前端与游戏引擎零对位复原包";
+                hint-en: "Upload one UI screenshot to detect and cut out UI elements with a zero-alignment restore bundle";
+            }
+            FreeCanvasCard {
+                x: (root.card-width() + root.card-gap()) * (root.import-mode ? 2 : 3);
                 y: (root.card-height() + root.card-gap()) * 2;
                 width: root.card-width();
                 height: root.card-height();

@@ -779,10 +779,10 @@ fn commit_captured_viewer_reference(
                     store.canvas_workspaces.get(&target)
                         .map(|workspace| workspace.references.len()).unwrap_or(0)
                 };
-                let limit = if workflow_id == "character-split" { 1 } else { MAX_REFERENCE_IMAGES };
+                let limit = if matches!(workflow_id.as_str(), "character-split" | "ui-extraction") { 1 } else { MAX_REFERENCE_IMAGES };
                 if count >= limit {
                     app.global::<AppState>().set_viewer_message(
-                        if workflow_id == "character-split" { "角色拆分只能使用一张立绘参考图" }
+                        if workflow_id == "character-split" { "角色拆分只能使用一张立绘参考图" } else if workflow_id == "ui-extraction" { "提取UI只能使用一张界面参考图" }
                         else { "参考图数量已达上限" }.into(),
                     );
                     return None;
@@ -2220,7 +2220,7 @@ pub(super) fn wire_viewer_callbacks(app: &AppWindow, context: AppContext) {
                 "character-age" | "character-outfit" | "character-body"
                     | "character-multi-direction" | "character-split"
             );
-            let is_ui_workflow = workflow_id.as_str() == "skill-icon-generator";
+            let is_ui_workflow = matches!(workflow_id.as_str(), "skill-icon-generator" | "ui-extraction");
             if !is_scene_workflow && !is_character_workflow && !is_ui_workflow {
                 state.set_viewer_message(
                     if state.get_language().as_str() == "en" {

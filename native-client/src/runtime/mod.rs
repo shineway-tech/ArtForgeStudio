@@ -145,6 +145,9 @@ use reference_callbacks::*;
 #[path = "callbacks/viewer.rs"]
 mod viewer_callbacks;
 use viewer_callbacks::*;
+#[path = "callbacks/ui_extraction.rs"]
+mod ui_extraction_callbacks;
+use ui_extraction_callbacks::*;
 #[path = "callbacks/video_generation.rs"]
 mod video_generation_callbacks;
 use video_generation_callbacks::*;
@@ -187,7 +190,7 @@ mod prompt;
 use prompt::*;
 #[path = "generation/canvas_prompt.rs"]
 mod canvas_prompt;
-use canvas_prompt::*;
+pub(crate) use canvas_prompt::build_canvas_generation_prompt;
 #[path = "services/image_processing.rs"]
 mod image_processing;
 use image_processing::*;
@@ -200,6 +203,12 @@ use video_cover::*;
 #[path = "services/ui_component_extraction.rs"]
 mod ui_component_extraction;
 use ui_component_extraction::*;
+#[path = "services/ui_layout_extraction.rs"]
+mod ui_layout_extraction;
+use ui_layout_extraction::*;
+#[path = "services/ui_skinning_harness.rs"]
+mod ui_skinning_harness;
+use ui_skinning_harness::*;
 #[path = "storage/local_store.rs"]
 mod local_store;
 use local_store::*;

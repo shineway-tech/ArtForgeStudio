@@ -1,5 +1,4 @@
-#[path = "../src/runtime/generation/canvas_prompt.rs"]
-mod canvas_prompt;
+use artforge_studio_native::build_canvas_generation_prompt;
 
 #[test]
 fn every_canvas_request_ends_with_complete_isolated_subject_rules() {
@@ -13,7 +12,7 @@ fn every_canvas_request_ends_with_complete_isolated_subject_rules() {
         "建筑衍生器",
         "自由画布中的一把剑",
     ] {
-        let prompt = canvas_prompt::build_canvas_generation_prompt(request, "16:9", "4K", false);
+        let prompt = build_canvas_generation_prompt(request, "16:9", "4K", false);
         assert!(prompt.starts_with(request));
         assert!(
             prompt.contains("全身完整展示"),
@@ -31,7 +30,7 @@ fn every_canvas_request_ends_with_complete_isolated_subject_rules() {
 
 #[test]
 fn english_canvas_requests_keep_dimensions_and_do_not_allow_cropping() {
-    let prompt = canvas_prompt::build_canvas_generation_prompt(
+    let prompt = build_canvas_generation_prompt(
         "Eight outfits, wide capes",
         "16:9",
         "2K",

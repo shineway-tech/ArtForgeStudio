@@ -2663,7 +2663,7 @@ mod tests {
         assert!(app.contains("AppState.page == \"free-canvas\": FreeCanvasPage"));
         assert!(app.contains("AppState.page == \"canvas\": InfiniteCanvasPage"));
         assert!(!app.contains("SideScrollMapPage"));
-        assert_eq!(page.matches("card-id: \"").count(), 13);
+        assert_eq!(page.matches("card-id: \"").count(), 14);
         assert!(page.contains(
             "return (root.cards-width() - root.card-gap() * 4) / 5;"
         ));
@@ -2691,6 +2691,7 @@ mod tests {
                 "scene-composition",
                 "skill-icon-generator",
                 "character-split",
+                "ui-extraction",
                 "infinite-canvas",
             ]
         );
@@ -2708,12 +2709,13 @@ mod tests {
             ("scene-composition", "场景组合"),
             ("skill-icon-generator", "技能图标生成"),
             ("character-split", "角色拆分"),
+            ("ui-extraction", "提取UI"),
         ] {
             assert!(page.contains(&format!("card-id: \"{card_id}\"")));
             assert!(page.contains(title));
         }
-        assert_eq!(page.matches("prompt-zh:").count(), 13);
-        assert_eq!(page.matches("prompt-en:").count(), 13);
+        assert_eq!(page.matches("prompt-zh:").count(), 14);
+        assert_eq!(page.matches("prompt-en:").count(), 14);
         assert!(!page.contains("AppState.navigate(\"generation\")"));
         assert!(!page.contains("AppState.navigate(\"side-scroll-map\")"));
         assert!(page.contains("AppState.navigate(\"canvas\")"));
@@ -2751,6 +2753,7 @@ mod tests {
             "scene-composition.png",
             "skill-icon-generator.png",
             "character-split.png",
+            "ui-extraction.png",
         ] {
             assert!(manifest.join("assets/free-canvas").join(image).is_file());
         }
@@ -2774,6 +2777,11 @@ mod tests {
                 .expect("character-split cover dimensions"),
             (1448, 1086)
         );
+        assert_eq!(
+            image::image_dimensions(manifest.join("assets/free-canvas/ui-extraction.png"))
+                .expect("ui-extraction cover dimensions"),
+            (1448, 1086)
+        );
     }
 
     #[test]
@@ -2794,7 +2802,7 @@ mod tests {
         assert!(launcher.contains("AppState.mode = \"game\""));
         assert!(canvas.contains("workflow-id: \"side-scroll-map\""));
         assert!(canvas.contains("AppState.canvas-workflow-id != \"side-scroll-map\""));
-        assert!(canvas.contains("AppState.references.length < (AppState.canvas-workflow-id == \"character-split\" ? 1 : 8)"));
+        assert!(canvas.contains("AppState.references.length < ((AppState.canvas-workflow-id == \"character-split\" || AppState.canvas-workflow-id == \"ui-extraction\") ? 1 : 8)"));
         assert!(canvas.contains("AppState.canvas-workflow-id == \"side-scroll-map\""));
         assert!(canvas.contains("AppState.canvas-workflow-id == \"character-multi-direction\""));
         assert_eq!(canvas.matches("if AppState.canvas-workflow-id == \"side-scroll-map\": Row").count(), 2);
@@ -4146,7 +4154,7 @@ mod tests {
         assert!(canvas.contains("x: workflow-prompt-frame.reference-mention-width"));
         assert!(canvas.contains("workflow-prompt-input.set-selection-offsets(2147483647, 2147483647)"));
         let upload_reference = canvas
-            .split_once("if AppState.references.length < (AppState.canvas-workflow-id == \"character-split\" ? 1 : 8)")
+            .split_once("if AppState.references.length < ((AppState.canvas-workflow-id == \"character-split\" || AppState.canvas-workflow-id == \"ui-extraction\") ? 1 : 8)")
             .unwrap()
             .1
             .split_once("for reference[index] in AppState.references")
@@ -4154,7 +4162,7 @@ mod tests {
             .0;
         assert!(upload_reference.contains("x: 14px;"));
         assert!(upload_reference.contains("y: 117px;"));
-        assert!(canvas.contains("x: (AppState.canvas-workflow-id == \"character-split\" ? 14px : 62px) + index * 48px"));
+        assert!(canvas.contains("x: ((AppState.canvas-workflow-id == \"character-split\" || AppState.canvas-workflow-id == \"ui-extraction\") ? 14px : 62px) + index * 48px"));
 
         assert!(state.contains("canvas-generation-loading-node-id"));
         assert!(canvas.contains("function generation-loading() -> bool"));
@@ -4215,20 +4223,44 @@ mod tests {
     #[test]
     fn character_split_shows_model_but_hides_size_options() {
         let canvas = include_str!("../../ui/pages/infinite-canvas-page.slint");
-        assert!(canvas.contains("AppState.references.length < (AppState.canvas-workflow-id == \"character-split\" ? 1 : 8)"));
-        assert!(canvas.contains("x: (AppState.canvas-workflow-id == \"character-split\" ? 14px : 62px) + index * 48px"));
+        assert!(canvas.contains("AppState.references.length < ((AppState.canvas-workflow-id == \"character-split\" || AppState.canvas-workflow-id == \"ui-extraction\") ? 1 : 8)"));
+        assert!(canvas.contains("x: ((AppState.canvas-workflow-id == \"character-split\" || AppState.canvas-workflow-id == \"ui-extraction\") ? 14px : 62px) + index * 48px"));
         let bottom_controls = canvas.split_once("workflow-bottom-controls := Rectangle {").unwrap().1;
         let model_control = bottom_controls.split_once("workflow-model-control := Rectangle {").unwrap().1
             .split_once("quality-control := Rectangle {").unwrap().0;
         let quality_control = bottom_controls.split_once("quality-control := Rectangle {").unwrap().1
             .split_once("workflow-step-count-control := Rectangle {").unwrap().0;
 
-        let hidden_for_character_split = "visible: AppState.canvas-workflow-id != \"character-split\";";
+        let hidden_for_character_split = "visible: AppState.canvas-workflow-id != \"character-split\" && AppState.canvas-workflow-id != \"ui-extraction\";";
         assert!(!model_control.contains(hidden_for_character_split));
         assert!(model_control.contains("clicked => { workflow-model-popup.show(); }"));
         assert!(quality_control.contains(hidden_for_character_split));
         assert!(bottom_controls.contains("workflow-generate-button := Rectangle {"));
         assert!(bottom_controls.contains("root.generate-workflow();"));
+    }
+
+    #[test]
+    fn ui_extraction_workflow_wires_vision_cutout_and_zero_alignment_bundle_controls() {
+        let launcher = include_str!("../../ui/pages/free-canvas-page.slint");
+        let canvas = include_str!("../../ui/pages/infinite-canvas-page.slint");
+        let state = include_str!("../../ui/app-state.slint");
+
+        assert!(launcher.contains("card-id: \"ui-extraction\""));
+        assert!(launcher.contains("title: AppState.en ? \"UI Extractor\" : \"提取UI\""));
+        assert!(launcher.contains("../../assets/free-canvas/ui-extraction.png"));
+        assert!(canvas.contains("workflow-id: \"ui-extraction\""));
+        assert!(canvas.contains("AppState.start-ui-extraction("));
+        assert!(canvas.contains("AppState.stop-ui-extraction();"));
+        assert!(canvas.contains("AppState.export-ui-extraction-bundle();"));
+        assert!(canvas.contains("AppState.preview-ui-extraction-bundle();"));
+        assert!(canvas.contains("ui-extraction-controls := Rectangle {"));
+        assert!(canvas.contains("ui-reasoning-model-control := Rectangle {"));
+        assert!(canvas.contains("workflow-reasoning-model-popup.show();"));
+        assert!(canvas.contains("AppState.select-reasoning-model(model.code);"));
+        assert!(canvas.contains("ui-extraction-feedback := Rectangle {"));
+        assert!(state.contains("callback start-ui-extraction(string, float, float);"));
+        assert!(state.contains("callback export-ui-extraction-bundle();"));
+        assert!(state.contains("callback preview-ui-extraction-bundle();"));
     }
 
     #[test]
