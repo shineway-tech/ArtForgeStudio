@@ -61,6 +61,27 @@ fn import_waits_for_a_workflow_choice_and_cancel_preserves_the_viewer() {
         assert!(pos.x + card.size().width <= 1156.0);
         assert!(pos.y + card.size().height <= 736.0);
     }
+    let card_badges: Vec<_> =
+        ElementHandle::find_by_element_id(&app, "FreeCanvasCard::card-feature-badge").collect();
+    assert_eq!(
+        card_badges.len(),
+        1,
+        "only newly launched workflow cards should display the NEW badge"
+    );
+    let ui_card = ElementHandle::find_by_element_type_name(&app, "FreeCanvasCard")
+        .nth(11)
+        .expect("ui-extraction card");
+    let ui_pos = ui_card.absolute_position();
+    let ui_size = ui_card.size();
+    let badge_pos = card_badges[0].absolute_position();
+    let badge_size = card_badges[0].size();
+    assert!(
+        badge_pos.x >= ui_pos.x + ui_size.width * 0.5
+            && badge_pos.x + badge_size.width <= ui_pos.x + ui_size.width
+            && badge_pos.y >= ui_pos.y
+            && badge_pos.y + badge_size.height <= ui_pos.y + ui_size.height * 0.5,
+        "ui-extraction NEW badge must sit in the top-right area of its card"
+    );
     if let Some(directory) = std::env::var_os("ELUNVI_TEST_ARTIFACT_DIR") {
         std::fs::create_dir_all(&directory).unwrap();
         let pixels = app.window().take_snapshot().unwrap();

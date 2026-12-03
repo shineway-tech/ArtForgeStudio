@@ -130,6 +130,61 @@ fn bottom_account_controls_keep_routes_and_menu_fits_collapsed_and_expanded_side
             "credits entry must stay compact instead of filling the sidebar"
         );
         assert!(credits.absolute_position().y > 520.0);
+        let ai_creation =
+            ElementHandle::find_by_element_id(&app, "Sidebar::sidebar-ai-creation")
+                .next()
+                .expect("AI creation navigation entry must exist");
+        let ai_pos = ai_creation.absolute_position();
+        let ai_size = ai_creation.size();
+        let feature_badges: Vec<_> =
+            ElementHandle::find_by_element_id(&app, "NavItem::nav-feature-badge").collect();
+        if collapsed {
+            assert!(
+                feature_badges.is_empty(),
+                "collapsed sidebar must hide the NEW pill badge"
+            );
+            let collapsed_dot_in_ai =
+                ElementHandle::find_by_element_id(&app, "NavItem::nav-status-dot").any(|dot| {
+                    let p = dot.absolute_position();
+                    p.x >= ai_pos.x
+                        && p.x + dot.size().width <= ai_pos.x + ai_size.width
+                        && p.y >= ai_pos.y
+                        && p.y + dot.size().height <= ai_pos.y + ai_size.height
+                });
+            assert!(
+                collapsed_dot_in_ai,
+                "collapsed sidebar must display a compact status dot for NEW features"
+            );
+        } else {
+            assert_eq!(
+                feature_badges.len(),
+                1,
+                "expanded sidebar must display the AI creation NEW badge"
+            );
+            let badge = &feature_badges[0];
+            let bp = badge.absolute_position();
+            let bs = badge.size();
+            assert!(bs.width >= 34.0 && bs.height >= 18.0);
+            assert!(
+                bp.x >= ai_pos.x
+                    && bp.x + bs.width <= ai_pos.x + ai_size.width
+                    && bp.y >= ai_pos.y
+                    && bp.y + bs.height <= ai_pos.y + ai_size.height,
+                "NEW badge must stay strictly inside the AI creation nav item"
+            );
+            if let Some(label) =
+                ElementHandle::find_by_element_id(&app, "NavItem::nav-label").find(|item| {
+                    let p = item.absolute_position();
+                    p.y >= ai_pos.y && p.y < ai_pos.y + ai_size.height
+                })
+            {
+                let lp = label.absolute_position();
+                assert!(
+                    lp.x + label.size().width <= bp.x,
+                    "AI creation label must never overlap the NEW badge"
+                );
+            }
+        }
         assert!(
             credits.absolute_position().y + credits.size().height
                 <= notification.absolute_position().y

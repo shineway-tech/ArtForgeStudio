@@ -1,5 +1,6 @@
 import { AppState } from "../app-state.slint";
 import { CategoryWorkspaceMenu } from "category-workspace-menu.slint";
+import { FeatureBadges } from "feature-badge.slint";
 import { NavItem } from "nav-item.slint";
 import { AppTheme } from "../theme.slint";
 import { SidebarCreditsButton, SidebarAccountButton } from "sidebar-account-menu.slint";
@@ -75,11 +76,12 @@ export component Sidebar {
             }
             Rectangle { height: 1px; background: AppTheme.border; }
             CategoryWorkspaceMenu { collapsed: AppState.sidebar-collapsed; }
-            NavItem {
+            sidebar-ai-creation := NavItem {
                 collapsed: AppState.sidebar-collapsed;
                 icon: "ai-creation";
                 label: AppState.en ? "AI Creation" : "AI创作";
                 page: "free-canvas";
+                badge: FeatureBadges.ai-creation;
                 active: AppState.page == "free-canvas" || AppState.page == "canvas";
             }
             NavItem {
