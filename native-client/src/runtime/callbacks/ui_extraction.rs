@@ -1985,7 +1985,9 @@ fn poll_ui_extraction_progress(
                     )
                 };
                 state.set_canvas_ui_extraction_message(summary.clone().into());
-                state.set_generation_status(summary.into());
+                if state.get_page().as_str() == "canvas" {
+                    state.set_generation_status(summary.into());
+                }
                 refresh_backend_snapshot_captured(&app, context.clone(), persistence);
             }
             Err(UiExtractionFailure::Cancelled) => {
@@ -1997,13 +1999,17 @@ fn poll_ui_extraction_progress(
                 state.set_canvas_ui_extraction_message("".into());
                 let msg = show_credit_rejection(&state, &api_error)
                     .unwrap_or_else(|| api_error.user_message().to_string());
-                state.set_generation_status(msg.into());
+                if state.get_page().as_str() == "canvas" {
+                    state.set_generation_status(msg.into());
+                }
                 refresh_backend_snapshot_captured(&app, context.clone(), persistence);
             }
             Err(UiExtractionFailure::Message(message)) => {
                 state.set_canvas_ui_extraction_progress(0);
                 state.set_canvas_ui_extraction_message("".into());
-                state.set_generation_status(message.into());
+                if state.get_page().as_str() == "canvas" {
+                    state.set_generation_status(message.into());
+                }
                 refresh_backend_snapshot_captured(&app, context.clone(), persistence);
             }
         }
@@ -2060,11 +2066,21 @@ fn export_ui_extraction_bundle(app: &AppWindow, context: &AppContext) {
         .into(),
     );
 
+    reap_ui_extraction_workers();
     let app_weak = app.as_weak();
-    let _ = std::thread::Builder::new()
+    let cancel = Arc::new(AtomicBool::new(false));
+    let worker_cancel = cancel.clone();
+    let lease = persistence.lease().clone();
+    if let Ok(handle) = std::thread::Builder::new()
         .name("ui-bundle-export".into())
         .spawn(move || {
+            if worker_cancel.load(Ordering::Acquire) || !persistence.is_current() {
+                return;
+            }
             let result = copy_ui_restoration_bundle(&source_dir, &destination);
+            if worker_cancel.load(Ordering::Acquire) || !persistence.is_current() {
+                return;
+            }
             let _ = slint::invoke_from_event_loop(move || {
                 if !persistence.is_current() {
                     return;
@@ -2076,29 +2092,40 @@ fn export_ui_extraction_bundle(app: &AppWindow, context: &AppContext) {
                 let english = state.get_language().as_str() == "en";
                 match result {
                     Ok(()) => {
-                        state.set_generation_status(
-                            if english {
-                                format!("Exported UI restore bundle to {}", destination.display())
-                            } else {
-                                format!("已导出前端与引擎零对位复原包：{}", destination.display())
-                            }
-                            .into(),
-                        );
+                        let msg = if english {
+                            format!("Exported UI restore bundle to {}", destination.display())
+                        } else {
+                            format!("已导出前端与引擎零对位复原包：{}", destination.display())
+                        };
+                        state.set_canvas_ui_extraction_message(msg.clone().into());
+                        if state.get_page().as_str() == "canvas" {
+                            state.set_generation_status(msg.into());
+                        }
                         let _ = open_path_with_default_app(&destination);
                     }
                     Err(_) => {
-                        state.set_generation_status(
-                            if english {
-                                "Failed to export UI restore bundle; check folder permissions"
-                            } else {
-                                "导出复原包失败，请检查目标目录权限或磁盘空间"
-                            }
-                            .into(),
-                        );
+                        let msg = if english {
+                            "Failed to export UI restore bundle; check folder permissions"
+                        } else {
+                            "导出复原包失败，请检查目标目录权限或磁盘空间"
+                        };
+                        state.set_canvas_ui_extraction_message(msg.into());
+                        if state.get_page().as_str() == "canvas" {
+                            state.set_generation_status(msg.into());
+                        }
                     }
                 }
             });
+        })
+    {
+        UI_EXTRACTION_WORKERS.with(|workers| {
+            workers.borrow_mut().push(RegisteredUiExtractionWorker {
+                lease,
+                cancel,
+                handle,
+            });
         });
+    }
 }
 
 fn preview_ui_extraction_bundle(app: &AppWindow, context: &AppContext) {

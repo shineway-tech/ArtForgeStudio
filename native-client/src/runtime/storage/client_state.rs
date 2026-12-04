@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 
 const CLIENT_STATE_FILE_NAME: &str = "client-state.sqlite3";
 const CLIENT_STATE_SCHEMA_VERSION: i32 = 3;
-pub(super) const KNOWN_DEVICE_SETTING_KEYS: [&str; 11] = [
+pub(super) const KNOWN_DEVICE_SETTING_KEYS: [&str; 12] = [
     "export_directory",
     "theme_id",
     "card_style",
@@ -19,6 +19,7 @@ pub(super) const KNOWN_DEVICE_SETTING_KEYS: [&str; 11] = [
     "asset_gallery_layout",
     "inspiration_gallery_layout",
     "contact_popup_last_shown_version",
+    "seen_feature_badges",
 ];
 const V1_TABLES: [&str; 8] = [
     "assets",
@@ -5560,6 +5561,34 @@ fn core_cutout_atomic_settle_rejects_extra_out_of_count_delivery_after_real_remo
         }
         let reloaded = read_device_settings(&open_client_state_connection(&repository.path).unwrap()).unwrap().unwrap();
         assert_eq!(reloaded.contact_popup_last_shown_version, env!("CARGO_PKG_VERSION"));
+    }
+
+    #[test]
+    fn seen_feature_badges_survives_restart_and_private_account_switches() {
+        let repository = Fixture::new(false, false);
+        let old: DeviceSettings = serde_json::from_str(r#"{"theme_id":"dark"}"#).unwrap();
+        assert!(old.seen_feature_badges.is_empty());
+        let saved = DeviceSettings {
+            seen_feature_badges: vec!["ui-extraction".into()],
+            ..old
+        };
+        repository
+            .persist_device_settings_checked(saved.clone())
+            .unwrap();
+        for owner in [USER_A, USER_B, USER_A] {
+            let lease = repository.lease(owner, 1, 1);
+            repository.activate(lease.clone()).unwrap();
+            repository
+                .persist_client_state_checked_for_namespace(&lease, LocalStoreData::default())
+                .unwrap();
+            assert_eq!(repository.load_device_settings().unwrap(), Some(saved.clone()));
+            repository.deactivate(&lease).unwrap();
+        }
+        let reloaded =
+            read_device_settings(&open_client_state_connection(&repository.path).unwrap())
+                .unwrap()
+                .unwrap();
+        assert_eq!(reloaded.seen_feature_badges, vec!["ui-extraction"]);
     }
     fn seed_v1(
         profile: Option<&str>,

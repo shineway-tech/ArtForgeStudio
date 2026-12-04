@@ -817,7 +817,7 @@ fn poll_password_reset_result(
         state.set_password_reset_busy(false);
         match result {
             Ok(response) => {
-                let Some(backend) = context.backend.as_ref() else {
+                let Some(_backend) = context.backend.as_ref() else {
                     state.set_session_state("signed_out".into());
                     state.set_password_reset_status("客户端服务尚未就绪，请重试".into());
                     return;

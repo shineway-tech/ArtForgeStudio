@@ -1593,6 +1593,41 @@ pub(super) fn load_device_settings_into_app(app: &AppWindow) -> Result<()> {
     Ok(())
 }
 
+const KNOWN_FEATURE_BADGE_IDS: [&str; 1] = ["ui-extraction"];
+
+pub(super) fn sync_feature_badges_from_seen(app: &AppWindow, seen: &[String]) {
+    let seen = normalize_seen_feature_badges(seen);
+    let state = app.global::<AppState>();
+    state.set_seen_feature_badges(ModelRc::new(VecModel::from(
+        seen.iter()
+            .map(|id| SharedString::from(id.as_str()))
+            .collect::<Vec<_>>(),
+    )));
+    let badges = app.global::<FeatureBadges>();
+    badges.set_ui_extraction_unseen(!seen.iter().any(|id| id == "ui-extraction"));
+}
+
+pub(super) fn dismiss_feature_badge(app: &AppWindow, feature_id: &str) {
+    let feature_id = feature_id.trim();
+    if feature_id.is_empty() || !KNOWN_FEATURE_BADGE_IDS.contains(&feature_id) {
+        return;
+    }
+    let state = app.global::<AppState>();
+    let mut seen = state
+        .get_seen_feature_badges()
+        .iter()
+        .map(|entry| entry.to_string())
+        .collect::<Vec<_>>();
+    let already_seen = seen.iter().any(|entry| entry.trim() == feature_id);
+    if !already_seen {
+        seen.push(feature_id.to_string());
+    }
+    sync_feature_badges_from_seen(app, &seen);
+    if !already_seen {
+        save_device_settings(app);
+    }
+}
+
 pub(super) fn apply_device_settings(app: &AppWindow, settings: DeviceSettings) {
     let settings = settings.normalized();
     let state = app.global::<AppState>();
@@ -1607,6 +1642,7 @@ pub(super) fn apply_device_settings(app: &AppWindow, settings: DeviceSettings) {
     state.set_asset_gallery_layout(settings.asset_gallery_layout.into());
     state.set_inspiration_gallery_layout(settings.inspiration_gallery_layout.into());
     state.set_contact_popup_last_shown_version(settings.contact_popup_last_shown_version.into());
+    sync_feature_badges_from_seen(app, &settings.seen_feature_badges);
 }
 
 fn device_settings_data(app: &AppWindow) -> DeviceSettings {
@@ -1622,6 +1658,11 @@ fn device_settings_data(app: &AppWindow) -> DeviceSettings {
         asset_gallery_layout: state.get_asset_gallery_layout().to_string(),
         inspiration_gallery_layout: state.get_inspiration_gallery_layout().to_string(),
         contact_popup_last_shown_version: state.get_contact_popup_last_shown_version().to_string(),
+        seen_feature_badges: state
+            .get_seen_feature_badges()
+            .iter()
+            .map(|entry| entry.to_string())
+            .collect(),
     }
     .normalized()
 }
@@ -1653,6 +1694,7 @@ mod device_profile_isolation_tests {
             asset_gallery_layout: "waterfall".into(),
             inspiration_gallery_layout: "grid".into(),
             contact_popup_last_shown_version: "2.0.0".into(),
+            seen_feature_badges: vec!["ui-extraction".into()],
         };
         apply_device_settings(&app, settings.clone());
         for nickname in ["Alice", "Bob", "Alice"] {
@@ -1689,5 +1731,32 @@ mod device_profile_isolation_tests {
         assert!(save_local_store_checked(&app, &store.borrow()).is_err());
         assert_eq!(app.global::<AppState>().get_nickname(), "Current");
         assert_eq!(store.borrow().custom_prompts, ["current private draft"]);
+    }
+
+    #[test]
+    fn feature_badge_dismissal_clears_parent_and_child_and_round_trips_device_settings() {
+        i_slint_backend_testing::init_no_event_loop();
+        let app = AppWindow::new().unwrap();
+        let legacy: DeviceSettings = serde_json::from_str(r#"{"theme_id":"dark"}"#).unwrap();
+        assert!(legacy.seen_feature_badges.is_empty());
+        apply_device_settings(&app, legacy);
+        assert_eq!(app.global::<FeatureBadges>().get_ui_extraction(), "NEW");
+        assert_eq!(app.global::<FeatureBadges>().get_ai_creation(), "NEW");
+
+        dismiss_feature_badge(&app, "unknown-feature-id");
+        assert!(device_settings_data(&app).seen_feature_badges.is_empty());
+        assert_eq!(app.global::<FeatureBadges>().get_ui_extraction(), "NEW");
+
+        dismiss_feature_badge(&app, " ui-extraction ");
+        assert_eq!(app.global::<FeatureBadges>().get_ui_extraction(), "");
+        assert_eq!(app.global::<FeatureBadges>().get_ai_creation(), "");
+        let saved = device_settings_data(&app);
+        assert_eq!(saved.seen_feature_badges, vec!["ui-extraction"]);
+
+        // Re-applying saved device settings on a fresh window simulates restart.
+        let restarted = AppWindow::new().unwrap();
+        apply_device_settings(&restarted, saved);
+        assert_eq!(restarted.global::<FeatureBadges>().get_ui_extraction(), "");
+        assert_eq!(restarted.global::<FeatureBadges>().get_ai_creation(), "");
     }
 }

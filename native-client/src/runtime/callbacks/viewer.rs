@@ -1704,7 +1704,7 @@ pub(super) fn wire_viewer_callbacks(app: &AppWindow, context: AppContext) {
     let state = app.global::<AppState>();
     let pending_generation_delete = Rc::new(RefCell::new(None::<(NamespaceLease, String, BTreeSet<String>)>));
     let store = context.store.clone();
-    let canvas_history = context.canvas_history.clone();
+    let _canvas_history = context.canvas_history.clone();
     let image_editor_points = Rc::new(VecModel::<BrushPoint>::default());
     let image_editor_last_point = Rc::new(RefCell::new(None::<(f32, f32, f32)>));
     let image_editor_source = Rc::new(RefCell::new(None::<Rc<CapturedViewerSource>>));

@@ -3864,7 +3864,7 @@ fn run_generation_with_billing_scope(
     authority: Arc<NamespaceStorageAuthority>,
     billing_scope: BillingScope,
     session_scope: SessionScope,
-    mut record: PendingGenerationRecord,
+    record: PendingGenerationRecord,
     sender: mpsc::Sender<GenerationOutcome>,
     cancellations: Arc<Mutex<BTreeSet<String>>>,
 ) {

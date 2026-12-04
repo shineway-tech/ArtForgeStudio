@@ -1,8 +1,16 @@
 export global FeatureBadges {
-    // Single source of truth for NEW-feature badges so parent sidebar entries
-    // stay automatically synchronized with their child feature cards.
-    in property <string> ui-extraction: "NEW";
+    // Single source of truth for NEW-feature badges. Each flag defaults to true
+    // so newly launched features show a NEW badge until clicked; parent sidebar
+    // entries automatically stay in sync with their child feature cards.
+    in-out property <bool> ui-extraction-unseen: true;
+    out property <string> ui-extraction: ui-extraction-unseen ? "NEW" : "";
     out property <string> ai-creation: ui-extraction != "" ? "NEW" : "";
+
+    public function mark-seen(feature-id: string) {
+        if feature-id == "ui-extraction" {
+            ui-extraction-unseen = false;
+        }
+    }
 }
 
 export component FeatureBadge {

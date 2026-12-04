@@ -130,6 +130,8 @@ export global AppState {
     in-out property <bool> sidebar-collapsed: false;
     in-out property <bool> contact-popup-open: false;
     in-out property <string> contact-popup-last-shown-version: "";
+    in-out property <[string]> seen-feature-badges: [];
+    callback dismiss-feature-badge(string);
     in-out property <bool> contact-copy-toast-visible: false;
     in-out property <int> contact-copy-sequence: 0;
     in-out property <string> language: "zh";

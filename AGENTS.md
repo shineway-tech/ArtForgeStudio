@@ -10,7 +10,7 @@ Elunvi Canvas 是 Rust + Slint 桌面客户端。`native-client` 是唯一活动
 
 - Rust edition 2021。
 - 版本号来自 `native-client/Cargo.toml`。
-- Slint 1.16.1，使用自建组件，不引入标准 widgets。
+- Slint 1.17.1，使用自建组件，不引入标准 widgets。
 - HTTP 使用 `reqwest` 0.12 + rustls。
 - Windows 和 macOS 的嵌入式网页能力使用 `wry`。
 

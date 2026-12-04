@@ -9,11 +9,12 @@ use std::{
 };
 
 slint::slint! {
+    import { FeatureBadges } from "../ui/components/feature-badge.slint";
     import { Sidebar } from "../ui/components/sidebar.slint";
     import { TopBar } from "../ui/components/top-bar.slint";
     import { AppState } from "../ui/app-state.slint";
     import { AppTheme } from "../ui/theme.slint";
-    export { AppState, AppTheme }
+    export { AppState, AppTheme, FeatureBadges }
     export component SidebarTestWindow inherits Window {
         width: 1180px;
         height: 728px;
@@ -277,6 +278,37 @@ fn bottom_account_controls_keep_routes_and_menu_fits_collapsed_and_expanded_side
     }
     assert_eq!(logout_count.get(), 4);
     state.set_logged_in(false);
+    app.global::<FeatureBadges>()
+        .invoke_mark_seen("ui-extraction".into());
+    for collapsed in [false, true] {
+        state.set_sidebar_collapsed(collapsed);
+        i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(200));
+        assert_eq!(
+            ElementHandle::find_by_element_id(&app, "NavItem::nav-feature-badge").count(),
+            0,
+            "marking ui-extraction seen must clear the AI creation NEW badge"
+        );
+        let ai_creation =
+            ElementHandle::find_by_element_id(&app, "Sidebar::sidebar-ai-creation")
+                .next()
+                .unwrap();
+        let ai_pos = ai_creation.absolute_position();
+        let ai_size = ai_creation.size();
+        let dot_in_ai = ElementHandle::find_by_element_id(&app, "NavItem::nav-status-dot")
+            .any(|dot| {
+                let p = dot.absolute_position();
+                p.x >= ai_pos.x
+                    && p.x + dot.size().width <= ai_pos.x + ai_size.width
+                    && p.y >= ai_pos.y
+                    && p.y + dot.size().height <= ai_pos.y + ai_size.height
+            });
+        assert!(
+            !dot_in_ai,
+            "marking ui-extraction seen must also clear the collapsed status dot"
+        );
+    }
+    state.set_sidebar_collapsed(false);
+    i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(200));
     assert!(
         ElementHandle::find_by_element_type_name(&app, "SidebarCreditsButton")
             .next()

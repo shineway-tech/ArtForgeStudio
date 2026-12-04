@@ -2,6 +2,7 @@ import { AppState } from "../app-state.slint";
 import { CharacterAgePreset } from "../components/character-age-preset.slint";
 import { CanvasSplitGuides } from "../components/canvas-split-guides.slint";
 import { DialogCloseButton } from "../components/dialog-close-button.slint";
+import { FeatureBadges } from "../components/feature-badge.slint";
 import { LoadingDots } from "../components/loading-dots.slint";
 import { GenerateGlowBorder } from "../components/generate-glow-border.slint";
 import { CanvasLink, CanvasNote } from "../types.slint";
@@ -2906,6 +2907,10 @@ export component InfiniteCanvasPage {
     }
 
     function switch-workflow(workflow-id: string) {
+        if workflow-id == "ui-extraction" && FeatureBadges.ui-extraction != "" {
+            FeatureBadges.mark-seen(workflow-id);
+            AppState.dismiss-feature-badge(workflow-id);
+        }
         AppState.open-canvas-workspace(workflow-id);
         AppState.canvas-workflow-id = workflow-id;
         AppState.canvas-tool = "select";

@@ -2994,6 +2994,29 @@ mod virtual_gallery_tests {
     }
 
     #[test]
+    fn push_assets_populates_asset_picker_only_on_canvas_page() {
+        i_slint_backend_testing::init_no_event_loop();
+        let app = AppWindow::new().unwrap();
+        let store = Store {
+            assets: (0..12).map(gallery_asset).collect(),
+            ..Store::default()
+        };
+        let state = app.global::<AppState>();
+
+        state.set_page("assets".into());
+        push_assets(&app, &store);
+        assert_eq!(state.get_asset_picker_items().row_count(), 0);
+
+        state.set_page("canvas".into());
+        push_assets(&app, &store);
+        assert_eq!(state.get_asset_picker_items().row_count(), store.assets.len());
+
+        state.set_page("assets".into());
+        push_assets(&app, &store);
+        assert_eq!(state.get_asset_picker_items().row_count(), 0);
+    }
+
+    #[test]
     fn ten_thousand_gallery_items_publish_a_bounded_viewport_window() {
         let store = Store {
             assets: (0..10_000).map(gallery_asset).collect(),
@@ -3163,13 +3186,21 @@ pub(super) fn video_source_asset<'a>(store:&'a Store,output:&SavedVideoOutput)->
 pub(super) fn push_assets(app: &AppWindow, store: &Store) {
     push_video_assets(app, store);
     let state = app.global::<AppState>();
-    let existing_previews = merge_gallery_preview_images(
-        gallery_preview_images(&state.get_assets()),
-        gallery_preview_images(&state.get_asset_picker_items()),
-    );
-    let picker_items = asset_picker_views(store, &existing_previews);
-    let picker_sources = store.assets.iter().collect::<Vec<_>>();
-    state.set_asset_picker_items(ModelRc::new(VecModel::from(picker_items)));
+    let picker_active = state.get_page().as_str() == "canvas";
+    let existing_previews = if picker_active {
+        merge_gallery_preview_images(
+            gallery_preview_images(&state.get_assets()),
+            gallery_preview_images(&state.get_asset_picker_items()),
+        )
+    } else {
+        BTreeMap::new()
+    };
+    if picker_active {
+        let picker_items = asset_picker_views(store, &existing_previews);
+        state.set_asset_picker_items(ModelRc::new(VecModel::from(picker_items)));
+    } else if state.get_asset_picker_items().row_count() > 0 {
+        state.set_asset_picker_items(ModelRc::new(VecModel::<AssetItem>::default()));
+    }
     state.set_asset_character_count(count_assets(store, "character"));
     state.set_asset_scene_count(count_assets(store, "scene"));
     state.set_asset_ui_count(count_assets(store, "ui"));
@@ -3180,7 +3211,10 @@ pub(super) fn push_assets(app: &AppWindow, store: &Store) {
     state.set_asset_visible_limit(store.assets.len().min(i32::MAX as usize) as i32);
     invalidate_virtual_gallery(PreviewCollection::Assets);
     refresh_virtual_gallery(app, store, PreviewCollection::Assets);
-    schedule_gallery_previews(app, &picker_sources, PreviewCollection::Assets, &existing_previews);
+    if picker_active {
+        let picker_sources = store.assets.iter().collect::<Vec<_>>();
+        schedule_gallery_previews(app, &picker_sources, PreviewCollection::Assets, &existing_previews);
+    }
 }
 
 pub(super) fn push_generations(app: &AppWindow, store: &Store) {

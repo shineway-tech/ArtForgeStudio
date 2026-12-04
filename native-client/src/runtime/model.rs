@@ -947,6 +947,7 @@ impl LegacyUserProfileData {
             asset_gallery_layout: self.ui_preferences.asset_gallery_layout.clone(),
             inspiration_gallery_layout: self.ui_preferences.inspiration_gallery_layout.clone(),
             contact_popup_last_shown_version: String::new(),
+            seen_feature_badges: Vec::new(),
         }
         .normalized()
     }
@@ -965,6 +966,7 @@ struct DeviceSettings {
     asset_gallery_layout: String,
     inspiration_gallery_layout: String,
     contact_popup_last_shown_version: String,
+    seen_feature_badges: Vec<String>,
 }
 
 impl Default for DeviceSettings {
@@ -980,8 +982,21 @@ impl Default for DeviceSettings {
             asset_gallery_layout: default_gallery_layout(),
             inspiration_gallery_layout: default_gallery_layout(),
             contact_popup_last_shown_version: String::new(),
+            seen_feature_badges: Vec::new(),
         }
     }
+}
+
+fn normalize_seen_feature_badges(items: &[String]) -> Vec<String> {
+    let mut normalized = Vec::new();
+    for item in items {
+        let trimmed = item.trim();
+        if trimmed.is_empty() || normalized.iter().any(|existing: &String| existing == trimmed) {
+            continue;
+        }
+        normalized.push(trimmed.to_string());
+    }
+    normalized
 }
 
 impl DeviceSettings {
@@ -1011,6 +1026,7 @@ impl DeviceSettings {
             inspiration_gallery_layout: normalize_gallery_layout(&self.inspiration_gallery_layout)
                 .into(),
             contact_popup_last_shown_version: self.contact_popup_last_shown_version.trim().into(),
+            seen_feature_badges: normalize_seen_feature_badges(&self.seen_feature_badges),
         }
     }
 }

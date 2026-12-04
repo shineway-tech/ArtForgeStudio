@@ -567,6 +567,15 @@ pub(super) fn wire_callbacks(app: &AppWindow, context: AppContext) {
 
     {
         let app_weak = app.as_weak();
+        state.on_dismiss_feature_badge(move |feature_id| {
+            if let Some(app) = app_weak.upgrade() {
+                dismiss_feature_badge(&app, feature_id.as_str());
+            }
+        });
+    }
+
+    {
+        let app_weak = app.as_weak();
         let store = store.clone();
         let context = context.clone();
         state.on_select_workspace_category(move |category| {

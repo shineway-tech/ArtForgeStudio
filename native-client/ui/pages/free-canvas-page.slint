@@ -178,6 +178,10 @@ component FreeCanvasCard {
             height: parent.height;
             mouse-cursor: pointer;
             clicked => {
+                if root.badge != "" {
+                    FeatureBadges.mark-seen(root.card-id);
+                    AppState.dismiss-feature-badge(root.card-id);
+                }
                 if root.import-mode {
                     if root.card-id == "character-multi-direction" {
                         AppState.canvas-workflow-direction-count = 8;

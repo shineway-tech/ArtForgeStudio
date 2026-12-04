@@ -124,6 +124,14 @@ fn import_waits_for_a_workflow_choice_and_cancel_preserves_the_viewer() {
     .enumerate()
     {
         open_picker();
+        if expected == "infinite-canvas" {
+            assert_eq!(
+                ElementHandle::find_by_element_id(&app, "FreeCanvasCard::card-feature-badge")
+                    .count(),
+                0,
+                "clicking the ui-extraction card must dismiss its NEW badge"
+            );
+        }
         ElementHandle::find_by_element_type_name(&app, "FreeCanvasCard")
             .nth(index)
             .expect("workflow card")
