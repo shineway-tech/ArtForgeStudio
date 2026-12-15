@@ -1578,7 +1578,7 @@ component CanvasNodeCard {
                 y: (parent.height - 14px * root.node-scale()) / 2;
                 width: 14px * root.node-scale();
                 height: self.width;
-                source: @image-url("../../assets/icons/inspiration.svg");
+                source: @image-url("../../assets/icons/ai-optimize.svg");
                 colorize: root.dark-background ? #eee9e4 : AppTheme.text;
                 image-fit: contain;
             }
@@ -2750,6 +2750,29 @@ export component InfiniteCanvasPage {
     in-out property <int> node-search-index: 0;
     in-out property <int> link-flow-step: 0;
     in property <int> workspace-switch-request: AppState.canvas-workspace-switch-request;
+    property <length> workflow-drop-absolute-x: workflow-reference-drop.absolute-position.x;
+    property <length> workflow-drop-absolute-y: workflow-reference-drop.absolute-position.y;
+
+    function sync-workflow-reference-drop-bounds() {
+        if root.workflow-composer-collapsed {
+            AppState.reference-drop-x = 0;
+            AppState.reference-drop-y = 0;
+            AppState.reference-drop-width = 0;
+            AppState.reference-drop-height = 0;
+        } else {
+            AppState.reference-drop-x = workflow-reference-drop.absolute-position.x / 1px;
+            AppState.reference-drop-y = workflow-reference-drop.absolute-position.y / 1px;
+            AppState.reference-drop-width = workflow-reference-drop.width / 1px;
+            AppState.reference-drop-height = workflow-reference-drop.height / 1px;
+        }
+    }
+
+    init => { root.sync-workflow-reference-drop-bounds(); }
+    changed width => { root.sync-workflow-reference-drop-bounds(); }
+    changed height => { root.sync-workflow-reference-drop-bounds(); }
+    changed workflow-composer-collapsed => { root.sync-workflow-reference-drop-bounds(); }
+    changed workflow-drop-absolute-x => { root.sync-workflow-reference-drop-bounds(); }
+    changed workflow-drop-absolute-y => { root.sync-workflow-reference-drop-bounds(); }
 
     changed workspace-switch-request => {
         root.reset-view();
@@ -2759,6 +2782,7 @@ export component InfiniteCanvasPage {
         root.connection-dragging = false;
         root.marquee-active = false;
         root.node-search-open = false;
+        root.sync-workflow-reference-drop-bounds();
     }
 
     Timer {
@@ -2768,12 +2792,6 @@ export component InfiniteCanvasPage {
             root.focus-selection();
             AppState.canvas-focus-request = 0;
         }
-    }
-
-    Timer {
-        interval: 80ms;
-        running: !AppState.reduced-motion && AppState.canvas-selected-link-id != "";
-        triggered => { root.link-flow-step = Math.mod(root.link-flow-step + 1, 100); }
     }
 
     function grid-spacing() -> length {
@@ -3021,8 +3039,8 @@ export component InfiniteCanvasPage {
                 ? "UI extraction specification:"
                 : "提取UI规范：";
             AppState.canvas-workflow-hint = AppState.en
-                ? "Upload one UI screenshot to detect and cut out UI elements with a zero-alignment restore bundle"
-                : "上传一张 UI 界面图，自动识别并抠出各 UI 元素，输出前端与游戏引擎零对位复原包";
+                ? "Upload one UI screenshot to generate layered PSD (clean BG + grouped cutouts + editable texts) & restore bundle"
+                : "上传一张 UI 界面图，一键切出分层 PSD（洁净无UI底图 + 分组切图 + 可编辑文字图层）与前端复原包";
         } else if workflow-id == "character-multi-direction" {
             AppState.asset-type = "character";
             AppState.ratio = "4:3";
@@ -3456,7 +3474,15 @@ export component InfiniteCanvasPage {
                         AppState.copy-canvas-selection();
                         return accept;
                     }
-                    if event.modifiers.control && (event.text == "v" || event.text == "V") {
+                    if (event.modifiers.control || event.modifiers.meta) && (event.text == "v" || event.text == "V") {
+                        if !root.workflow-composer-collapsed
+                            && (workflow-dock-surface-touch.has-hover
+                                || AppState.canvas-workflow-id == "ui-extraction"
+                                || AppState.canvas-workflow-id == "character-split")
+                            && AppState.paste-reference()
+                        {
+                            return accept;
+                        }
                         let world-x = (canvas.width / 2 - root.pan-x) * 100 / root.zoom-percent;
                         let world-y = (canvas.height / 2 - root.pan-y) * 100 / root.zoom-percent;
                         AppState.paste-canvas-content(world-x / 1px, world-y / 1px);
@@ -3595,8 +3621,7 @@ export component InfiniteCanvasPage {
                 }
             }
 
-            ui-extraction-feedback := Rectangle {
-                visible: AppState.canvas-ui-extracting && AppState.canvas-workflow-id == "ui-extraction";
+            if AppState.canvas-ui-extracting && AppState.canvas-workflow-id == "ui-extraction": ui-extraction-feedback := Rectangle {
                 x: max(16px, (parent.width - self.width) / 2);
                 y: 16px;
                 width: min(480px, parent.width - 32px);
@@ -3654,9 +3679,8 @@ export component InfiniteCanvasPage {
                 }
             }
 
-            processing-feedback := Rectangle {
-                visible: AppState.canvas-extraction-loading-node-id != ""
-                    || AppState.canvas-split-loading-node-id != "";
+            if AppState.canvas-extraction-loading-node-id != ""
+                || AppState.canvas-split-loading-node-id != "": processing-feedback := Rectangle {
                 x: max(16px, (parent.width - self.width) / 2);
                 y: 16px;
                 width: min(440px, parent.width - 32px);
@@ -3900,13 +3924,19 @@ export component InfiniteCanvasPage {
                     y: 23px;
                     width: parent.width;
                     height: parent.height - 23px;
-                    background: #19191ef7;
+                    background: workflow-reference-drop.has-drag ? #1b242c : #19191ef7;
                     border-radius: 14px;
-                    border-width: 1px;
-                    border-color: #7468ff;
-                    drop-shadow-blur: 22px;
-                    drop-shadow-color: #00000099;
-                    drop-shadow-offset-y: 7px;
+                    border-width: workflow-reference-drop.has-drag ? 2px : 1px;
+                    border-color: workflow-reference-drop.has-drag ? #58e6a9 : #7468ff;
+                    workflow-dock-surface-touch := TouchArea {
+                        width: parent.width;
+                        height: parent.height;
+                        clicked => {
+                            if !root.workflow-composer-collapsed {
+                                workflow-prompt-input.focus();
+                            }
+                        }
+                    }
                 }
 
                 workflow-collapse-handle := Rectangle {
@@ -3994,6 +4024,11 @@ export component InfiniteCanvasPage {
                             }
                         }
                         key-pressed(event) => {
+                            if (event.modifiers.control || event.modifiers.meta) && (event.text == "v" || event.text == "V") {
+                                if AppState.paste-reference() {
+                                    return accept;
+                                }
+                            }
                             if event.modifiers.control && event.text == Key.Return {
                                 root.generate-workflow();
                                 return accept;
@@ -4069,17 +4104,17 @@ export component InfiniteCanvasPage {
                     y: 117px;
                     width: 42px;
                     height: 42px;
-                    background: upload-reference-touch.has-hover ? #302e38 : #28272e;
+                    background: workflow-reference-drop.has-drag ? #183a31 : (upload-reference-touch.has-hover ? #302e38 : #28272e);
                     border-radius: 8px;
                     border-width: 1px;
-                    border-color: upload-reference-touch.has-hover ? #766aff : #4d4a55;
+                    border-color: workflow-reference-drop.has-drag ? #58e6a9 : (upload-reference-touch.has-hover ? #766aff : #4d4a55);
                     Image {
                         x: 14px;
                         y: 7px;
                         width: 14px;
                         height: 14px;
                         source: @image-url("../../assets/icons/plus.svg");
-                        colorize: upload-reference-touch.has-hover ? #bdb4ff : #a9a6b0;
+                        colorize: workflow-reference-drop.has-drag ? #58e6a9 : (upload-reference-touch.has-hover ? #bdb4ff : #a9a6b0);
                         image-fit: contain;
                     }
                     Text {
@@ -4100,6 +4135,21 @@ export component InfiniteCanvasPage {
                         mouse-cursor: pointer;
                         clicked => { workflow-reference-source-popup.show(); }
                     }
+                }
+
+                if AppState.references.length == 0 && !root.workflow-composer-collapsed: Text {
+                    x: 66px;
+                    y: 117px;
+                    width: parent.width - 186px;
+                    height: 42px;
+                    text: workflow-reference-drop.has-drag
+                        ? (AppState.en ? "Release to upload reference image" : "松开即可上传参考图")
+                        : (AppState.en ? "Drag & drop image or Ctrl+V to paste" : "支持拖拽图片或 Ctrl+V 复制粘贴上传参考图");
+                    color: workflow-reference-drop.has-drag ? #58e6a9 : #7c7988;
+                    font-size: 11px;
+                    font-weight: 400;
+                    vertical-alignment: center;
+                    overflow: elide;
                 }
 
                 for reference[index] in AppState.references: Rectangle {
@@ -4181,8 +4231,6 @@ export component InfiniteCanvasPage {
                     border-radius: 14px;
                     border-width: 1px;
                     border-color: template-action-touch.has-hover ? #9c91ff : #766aff;
-                    drop-shadow-blur: template-action-touch.has-hover ? 14px : 8px;
-                    drop-shadow-color: #766aff55;
                     clip: true;
                     accessible-role: button;
                     accessible-label: AppState.en ? "Switch creation workflow" : "切换创作模板";
@@ -4565,13 +4613,13 @@ export component InfiniteCanvasPage {
                     ui-extraction-controls := Rectangle {
                         visible: AppState.canvas-workflow-id == "ui-extraction";
                         x: 140px;
-                        width: 416px;
+                        width: 550px;
                         height: parent.height;
                         background: transparent;
 
                         ui-reasoning-model-control := Rectangle {
                             x: 0px;
-                            width: 148px;
+                            width: 142px;
                             height: parent.height;
                             background: ui-reasoning-model-touch.has-hover ? #302e38 : #25242b;
                             border-radius: 8px;
@@ -4601,9 +4649,48 @@ export component InfiniteCanvasPage {
                             }
                         }
 
+                        ui-export-psd-button := Rectangle {
+                            x: 148px;
+                            width: 112px;
+                            height: parent.height;
+                            property <bool> ready: AppState.canvas-ui-psd-path != "" && !AppState.canvas-ui-extracting;
+                            opacity: self.ready ? 1.0 : 0.45;
+                            background: self.ready
+                                ? (ui-export-psd-touch.has-hover ? #372d6e : #282152)
+                                : #25242b;
+                            border-radius: 8px;
+                            border-width: 1px;
+                            border-color: self.ready ? #8c7bff : #504d58;
+                            accessible-role: button;
+                            accessible-label: AppState.en ? "Export Layered PSD" : "导出分层 PSD";
+                            accessible-action-default => { if self.ready { AppState.export-ui-extraction-psd(); } }
+                            Image { x: 9px; y: 8px; width: 15px; height: 15px; source: @image-url("../../assets/icons/download.svg"); colorize: parent.ready ? #cbbfff : #8f8c96; image-fit: contain; }
+                            Text {
+                                x: 28px;
+                                width: parent.width - 34px;
+                                height: parent.height;
+                                text: AppState.en ? "Export PSD" : "导出分层PSD";
+                                color: parent.ready ? #f0ebff : #a9a6b0;
+                                font-size: 11px;
+                                font-weight: 600;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                            ui-export-psd-touch := TouchArea {
+                                width: parent.width;
+                                height: parent.height;
+                                mouse-cursor: parent.ready ? pointer : default;
+                                clicked => {
+                                    if parent.ready {
+                                        AppState.export-ui-extraction-psd();
+                                    }
+                                }
+                            }
+                        }
+
                         ui-export-bundle-button := Rectangle {
-                            x: 154px;
-                            width: 148px;
+                            x: 266px;
+                            width: 140px;
                             height: parent.height;
                             property <bool> ready: AppState.canvas-ui-bundle-dir != "" && !AppState.canvas-ui-extracting;
                             opacity: self.ready ? 1.0 : 0.45;
@@ -4622,7 +4709,7 @@ export component InfiniteCanvasPage {
                                 width: parent.width - 34px;
                                 height: parent.height;
                                 text: AppState.en
-                                    ? (AppState.canvas-ui-bundle-count > 0 ? "Export (" + AppState.canvas-ui-bundle-count + ")" : "Export Bundle")
+                                    ? (AppState.canvas-ui-bundle-count > 0 ? "Bundle (" + AppState.canvas-ui-bundle-count + ")" : "Export Bundle")
                                     : (AppState.canvas-ui-bundle-count > 0 ? "导出复原包 (" + AppState.canvas-ui-bundle-count + ")" : "导出复原包");
                                 color: parent.ready ? #e6fff4 : #a9a6b0;
                                 font-size: 11px;
@@ -4643,7 +4730,7 @@ export component InfiniteCanvasPage {
                         }
 
                         ui-preview-bundle-button := Rectangle {
-                            x: 308px;
+                            x: 412px;
                             width: 106px;
                             height: parent.height;
                             property <bool> ready: AppState.canvas-ui-bundle-dir != "" && !AppState.canvas-ui-extracting;
@@ -4709,7 +4796,7 @@ export component InfiniteCanvasPage {
                     width: 72px;
                     height: 32px;
                     property <bool> disabled: AppState.canvas-workflow-id == "ui-extraction"
-                        ? (!AppState.canvas-ui-extracting && (AppState.reasoning-model == "" || AppState.references.length != 1))
+                        ? (!AppState.canvas-ui-extracting && ((AppState.reasoning-model == "" && AppState.image-model == "") || AppState.references.length != 1))
                         : (!AppState.generating
                             && (AppState.image-model == ""
                                 || (AppState.canvas-workflow-id == ""
@@ -5177,8 +5264,8 @@ export component InfiniteCanvasPage {
                 x: 16px;
                 y: 454px;
                 workflow-id: "ui-extraction";
-                title: AppState.en ? "UI Extractor" : "提取UI";
-                description: AppState.en ? "Transparent UI parts + zero-alignment restore bundle" : "AI 抠出 UI 元素与前端零对位复原包";
+                title: AppState.en ? "UI Extractor (PSD)" : "提取UI · 分层PSD";
+                description: AppState.en ? "Layered PSD (clean BG + editable text) & restore kit" : "一键分层切图 PSD（无UI底图+可编辑文字+复原包）";
                 artwork: @image-url("../../assets/free-canvas/ui-extraction.png");
                 selected: AppState.canvas-workflow-id == self.workflow-id;
                 clicked => { root.switch-workflow("ui-extraction"); workflow-switch-popup.close(); }
@@ -5309,8 +5396,8 @@ export component InfiniteCanvasPage {
     workflow-reference-source-popup := PopupWindow {
         x: canvas.x + canvas-workflow-dock.x + 14px;
         y: max(12px, canvas.y + canvas-workflow-dock.y + 110px - self.height);
-        width: 220px;
-        height: 108px;
+        width: 236px;
+        height: 152px;
         close-policy: close-on-click-outside;
 
         Rectangle {
@@ -5330,6 +5417,18 @@ export component InfiniteCanvasPage {
                     clicked => {
                         workflow-reference-source-popup.close();
                         AppState.add-reference();
+                    }
+                }
+                CanvasReferenceSourceOption {
+                    text: AppState.en ? "Paste from clipboard (Ctrl+V)" : "粘贴剪贴板图片 (Ctrl+V)";
+                    icon: @image-url("../../assets/icons/image.svg");
+                    clicked => {
+                        workflow-reference-source-popup.close();
+                        if !AppState.paste-reference() {
+                            AppState.generation-status = AppState.en
+                                ? "No image found in clipboard"
+                                : "剪贴板中没有可上传的图片，请先复制图片或图片文件";
+                        }
                     }
                 }
                 CanvasReferenceSourceOption {

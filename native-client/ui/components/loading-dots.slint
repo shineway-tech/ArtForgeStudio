@@ -3,13 +3,14 @@ import { AppTheme } from "../theme.slint";
 
 export component LoadingDots {
     in property <color> dot-color: AppTheme.accent;
+    in property <bool> active: true;
     in-out property <int> step: 0;
     width: 42px;
     height: 42px;
 
     Timer {
-        interval: AppState.reduced-motion ? 360ms : 120ms;
-        running: true;
+        interval: AppState.reduced-motion ? 360ms : 180ms;
+        running: root.active;
         triggered => { root.step = Math.mod(root.step + 1, 6); }
     }
 
@@ -21,7 +22,6 @@ export component LoadingDots {
         border-radius: self.width / 2;
         background: root.dot-color;
         opacity: root.step == 0 || root.step == 1 ? 1 : 0.72;
-        animate y, width, height, opacity { duration: AppState.reduced-motion ? 0ms : 110ms; easing: ease-in-out; }
     }
 
     dot-two := Rectangle {
@@ -32,7 +32,6 @@ export component LoadingDots {
         border-radius: self.width / 2;
         background: root.dot-color;
         opacity: root.step == 2 || root.step == 3 ? 1 : 0.72;
-        animate y, width, height, opacity { duration: AppState.reduced-motion ? 0ms : 110ms; easing: ease-in-out; }
     }
 
     dot-three := Rectangle {
@@ -43,6 +42,5 @@ export component LoadingDots {
         border-radius: self.width / 2;
         background: root.dot-color;
         opacity: root.step == 4 || root.step == 5 ? 1 : 0.72;
-        animate y, width, height, opacity { duration: AppState.reduced-motion ? 0ms : 110ms; easing: ease-in-out; }
     }
 }

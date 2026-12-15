@@ -14,7 +14,7 @@ export component GenerationLoadingCard {
     height: root.card-width + root.card-gap;
 
     Timer {
-        interval: AppState.reduced-motion ? 1400ms : 900ms;
+        interval: AppState.reduced-motion ? 1400ms : 1000ms;
         running: true;
         triggered => { root.pulse-bright = !root.pulse-bright; }
     }
@@ -52,8 +52,7 @@ export component GenerationLoadingCard {
             border-radius: 12px;
             border-width: 1px;
             border-color: AppTheme.accent;
-            opacity: root.pulse-bright ? 0.78 : 0.18;
-            animate opacity { duration: AppState.reduced-motion ? 0ms : 900ms; easing: ease-in-out; }
+            opacity: root.pulse-bright ? 0.78 : 0.24;
         }
         card-hover := TouchArea {
             width: parent.width;
@@ -87,7 +86,6 @@ export component GenerationLoadingCard {
                 clicked => { AppState.stop-generation(); }
             }
         }
-        animate y { duration: AppState.reduced-motion ? 0ms : 65ms; easing: ease-in-out; }
     }
 
     function bounce-offset() -> length {

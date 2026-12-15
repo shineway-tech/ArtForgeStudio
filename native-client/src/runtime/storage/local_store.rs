@@ -1593,7 +1593,7 @@ pub(super) fn load_device_settings_into_app(app: &AppWindow) -> Result<()> {
     Ok(())
 }
 
-const KNOWN_FEATURE_BADGE_IDS: [&str; 1] = ["ui-extraction"];
+const KNOWN_FEATURE_BADGE_IDS: [&str; 2] = ["ui-extraction", "spine-workbench"];
 
 pub(super) fn sync_feature_badges_from_seen(app: &AppWindow, seen: &[String]) {
     let seen = normalize_seen_feature_badges(seen);
@@ -1605,6 +1605,7 @@ pub(super) fn sync_feature_badges_from_seen(app: &AppWindow, seen: &[String]) {
     )));
     let badges = app.global::<FeatureBadges>();
     badges.set_ui_extraction_unseen(!seen.iter().any(|id| id == "ui-extraction"));
+    badges.set_spine_workbench_unseen(!seen.iter().any(|id| id == "spine-workbench"));
 }
 
 pub(super) fn dismiss_feature_badge(app: &AppWindow, feature_id: &str) {
@@ -1640,7 +1641,6 @@ pub(super) fn apply_device_settings(app: &AppWindow, settings: DeviceSettings) {
     state.set_settings_font_size(settings.font_size);
     state.set_generation_gallery_layout(settings.generation_gallery_layout.into());
     state.set_asset_gallery_layout(settings.asset_gallery_layout.into());
-    state.set_inspiration_gallery_layout(settings.inspiration_gallery_layout.into());
     state.set_contact_popup_last_shown_version(settings.contact_popup_last_shown_version.into());
     sync_feature_badges_from_seen(app, &settings.seen_feature_badges);
 }
@@ -1656,7 +1656,6 @@ fn device_settings_data(app: &AppWindow) -> DeviceSettings {
         font_size: normalize_settings_font_size(state.get_settings_font_size()),
         generation_gallery_layout: state.get_generation_gallery_layout().to_string(),
         asset_gallery_layout: state.get_asset_gallery_layout().to_string(),
-        inspiration_gallery_layout: state.get_inspiration_gallery_layout().to_string(),
         contact_popup_last_shown_version: state.get_contact_popup_last_shown_version().to_string(),
         seen_feature_badges: state
             .get_seen_feature_badges()
@@ -1692,7 +1691,6 @@ mod device_profile_isolation_tests {
             font_size: 18,
             generation_gallery_layout: "waterfall".into(),
             asset_gallery_layout: "waterfall".into(),
-            inspiration_gallery_layout: "grid".into(),
             contact_popup_last_shown_version: "2.0.0".into(),
             seen_feature_badges: vec!["ui-extraction".into()],
         };

@@ -150,7 +150,6 @@ impl PreparedPrivateModels {
         let state=app.global::<AppState>();
         let mut data=prepared.data.clone().map(prepare_private_store);
         if let Some(data)=&mut data {
-            seed_inspiration(&mut data.store);
             let core=&prepared.pending.core;
             data.store.private_persistence=Some(PrivatePersistence::new(core.writer.clone(),prepared.lease.clone(),core.activity.clone(),core.backend.api.upgrade_latch().clone())
                 .with_storage(core.root.clone(),core.backend.api.clone(),context.file_index.clone().expect("initialized file index precedes activation")));
@@ -575,6 +574,7 @@ fn clear_retired_private_state(app: &AppWindow, context: &AppContext) {
         cancel_enhancement_workers_for_retirement(&lease);
         cancel_cutout_workers_for_retirement(&lease);
         cancel_ui_extraction_workers_for_retirement(&lease);
+        cancel_spine_workbench_workers_for_retirement(&lease);
         cancel_canvas_workers_for_lease(&lease);
         close_video_player_for_retirement(&lease);
         notification_callbacks::cancel_notification_workers_for_retirement(&lease);
@@ -589,6 +589,7 @@ fn clear_retired_private_state(app: &AppWindow, context: &AppContext) {
     clear_account_snapshot_state(app, context); clear_payment_account_state(app, context);
     clear_notification_account_state(app, context); clear_prompt_task_account_state(app);
     clear_ui_extraction_account_state(app);
+    clear_spine_workbench_account_state(app);
     clear_prompt_optimization_account_state(app, context); clear_generation_account_state(app, context, None);
     *context.store.borrow_mut() = Store::default();
     *context.canvas_history.borrow_mut() = CanvasController::default();
@@ -1497,6 +1498,7 @@ mod tests {
                 collect!(shutdown_enhancement_workers());
                 collect!(shutdown_cutout_workers());
                 collect!(shutdown_ui_extraction_workers());
+                collect!(shutdown_spine_workbench_workers());
                 collect!(payment_callbacks::shutdown_payment_workers());
                 collect!(notification_callbacks::shutdown_notification_workers());
                 for lease in &owned_leases {
@@ -1814,9 +1816,7 @@ mod tests {
             core.writer.persist_client_state_checked_for_namespace(&lease,original).unwrap();
             if fresh_store { prepared.data=core.writer.load_client_state_for_namespace(&lease).unwrap(); }
             let models=PreparedPrivateModels::new(&app,&mut prepared,&context).unwrap();
-            if fresh_store {
-                assert!(!models.data.as_ref().unwrap().store.inspiration.is_empty());
-            }
+            let _ = &models;
             assert!(!app.global::<AppState>().get_logged_in());
             assert_eq!(app.global::<AppState>().get_catalog_models().row_count(),0);
             assert!(core.writer.load_selected_group(lease.namespace.user_public_id(),&core.backend.api.device().id).unwrap().is_none());

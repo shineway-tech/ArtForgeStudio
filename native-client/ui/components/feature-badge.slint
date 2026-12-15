@@ -3,12 +3,16 @@ export global FeatureBadges {
     // so newly launched features show a NEW badge until clicked; parent sidebar
     // entries automatically stay in sync with their child feature cards.
     in-out property <bool> ui-extraction-unseen: true;
+    in-out property <bool> spine-workbench-unseen: true;
     out property <string> ui-extraction: ui-extraction-unseen ? "NEW" : "";
     out property <string> ai-creation: ui-extraction != "" ? "NEW" : "";
+    out property <string> spine-workbench: spine-workbench-unseen ? "NEW" : "";
 
     public function mark-seen(feature-id: string) {
         if feature-id == "ui-extraction" {
             ui-extraction-unseen = false;
+        } else if feature-id == "spine-workbench" {
+            spine-workbench-unseen = false;
         }
     }
 }
@@ -26,10 +30,7 @@ export component FeatureBadge {
         border-radius: parent.height / 2;
         background: @linear-gradient(135deg, #ff6b6b 0%, #ef4444 100%);
         border-width: 1px;
-        border-color: #ffffff38;
-        drop-shadow-blur: root.compact ? 4px : 8px;
-        drop-shadow-color: #ef444448;
-        drop-shadow-offset-y: 1px;
+        border-color: #ffffff44;
 
         badge-label := Text {
             x: (parent.width - self.preferred-width) / 2;

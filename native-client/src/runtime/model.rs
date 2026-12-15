@@ -465,7 +465,6 @@ struct Store {
     model_groups: Vec<ModelGroupData>,
     generations: Vec<AssetData>,
     assets: Vec<AssetData>,
-    inspiration: Vec<AssetData>,
     notifications: Vec<NotificationData>,
     notification_page_epoch: u64,
     references: ReferenceGroups,
@@ -945,7 +944,6 @@ impl LegacyUserProfileData {
             font_size: self.ui_preferences.font_size,
             generation_gallery_layout: self.ui_preferences.generation_gallery_layout.clone(),
             asset_gallery_layout: self.ui_preferences.asset_gallery_layout.clone(),
-            inspiration_gallery_layout: self.ui_preferences.inspiration_gallery_layout.clone(),
             contact_popup_last_shown_version: String::new(),
             seen_feature_badges: Vec::new(),
         }
@@ -964,7 +962,6 @@ struct DeviceSettings {
     font_size: i32,
     generation_gallery_layout: String,
     asset_gallery_layout: String,
-    inspiration_gallery_layout: String,
     contact_popup_last_shown_version: String,
     seen_feature_badges: Vec<String>,
 }
@@ -980,7 +977,6 @@ impl Default for DeviceSettings {
             font_size: default_settings_font_size(),
             generation_gallery_layout: default_gallery_layout(),
             asset_gallery_layout: default_gallery_layout(),
-            inspiration_gallery_layout: default_gallery_layout(),
             contact_popup_last_shown_version: String::new(),
             seen_feature_badges: Vec::new(),
         }
@@ -1023,8 +1019,6 @@ impl DeviceSettings {
             generation_gallery_layout: normalize_gallery_layout(&self.generation_gallery_layout)
                 .into(),
             asset_gallery_layout: normalize_gallery_layout(&self.asset_gallery_layout).into(),
-            inspiration_gallery_layout: normalize_gallery_layout(&self.inspiration_gallery_layout)
-                .into(),
             contact_popup_last_shown_version: self.contact_popup_last_shown_version.trim().into(),
             seen_feature_badges: normalize_seen_feature_badges(&self.seen_feature_badges),
         }
@@ -1046,8 +1040,6 @@ struct UiPreferencesData {
     generation_gallery_layout: String,
     #[serde(default = "default_gallery_layout")]
     asset_gallery_layout: String,
-    #[serde(default = "default_gallery_layout")]
-    inspiration_gallery_layout: String,
 }
 
 impl Default for UiPreferencesData {
@@ -1057,7 +1049,6 @@ impl Default for UiPreferencesData {
             font_size: default_settings_font_size(),
             generation_gallery_layout: default_gallery_layout(),
             asset_gallery_layout: default_gallery_layout(),
-            inspiration_gallery_layout: default_gallery_layout(),
         }
     }
 }

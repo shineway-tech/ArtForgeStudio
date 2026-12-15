@@ -1,4 +1,4 @@
-import { TeamRegistrationInvitationView, AccountGroupCardView, TeamMemberRowView, TeamInvitationRowView, TeamUsageRowView, AccountSession, AssetGroup, AssetItem, BrushPoint, CanvasLink, CanvasNote, CatalogModelView, CompressionImageItem, ConversationItem, CreditPackView, CreditRecord, CustomPromptItem, DeepOptimizationRoundView, GalleryHeader, GalleryLoadingPlacement, GalleryPlacement, InvitedUserView, InvoiceOrderView, MembershipPlanView, ModelGroup, ModelOption, NotificationItem, PromptTextEdit, ReferenceItem, VideoGroup, VideoImageItem } from "types.slint";
+import { TeamRegistrationInvitationView, AccountGroupCardView, TeamMemberRowView, TeamInvitationRowView, TeamUsageRowView, AccountSession, AssetGroup, AssetItem, BrushPoint, CanvasLink, CanvasNote, CatalogModelView, CompressionImageItem, ConversationItem, CreditPackView, CreditRecord, CustomPromptItem, DeepOptimizationRoundView, GalleryHeader, GalleryLoadingPlacement, GalleryPlacement, InvitedUserView, InvoiceOrderView, MembershipPlanView, ModelGroup, ModelOption, NotificationItem, PromptTextEdit, ReferenceItem, SpineCandidateItem, SpineJobRecordItem, SpineResourceItem, SpineSheetIslandItem, SpineSlotItem, SpineTemplateItem, SpineVariantItem, VideoGroup, VideoImageItem } from "types.slint";
 
 export global AppState {
     in-out property <[VideoImageItem]> saved-videos: [];
@@ -356,6 +356,7 @@ export global AppState {
     in-out property <int> canvas-ui-extraction-progress: 0;
     in-out property <string> canvas-ui-extraction-message: "";
     in-out property <string> canvas-ui-bundle-dir: "";
+    in-out property <string> canvas-ui-psd-path: "";
     in-out property <int> canvas-ui-bundle-count: 0;
     in-out property <string> canvas-selected-link-id: "";
     in-out property <int> canvas-selected-count: 0;
@@ -502,20 +503,8 @@ export global AppState {
     in-out property <[AssetItem]> asset-col-2: [];
     in-out property <[AssetItem]> asset-col-3: [];
     in-out property <[AssetItem]> asset-col-4: [];
-    in-out property <[AssetItem]> inspiration: [];
-    in-out property <[GalleryPlacement]> inspiration-layout-items: [];
-    in-out property <[GalleryHeader]> inspiration-layout-headers: [];
-    in-out property <float> inspiration-layout-height: 1;
-    in-out property <int> inspiration-visible-limit: 24;
-    in-out property <bool> inspiration-has-more: false;
-    in-out property <[AssetItem]> inspiration-col-0: [];
-    in-out property <[AssetItem]> inspiration-col-1: [];
-    in-out property <[AssetItem]> inspiration-col-2: [];
-    in-out property <[AssetItem]> inspiration-col-3: [];
-    in-out property <[AssetItem]> inspiration-col-4: [];
     in-out property <string> generation-gallery-layout: "grid";
     in-out property <string> asset-gallery-layout: "grid";
-    in-out property <string> inspiration-gallery-layout: "grid";
     in-out property <[NotificationItem]> notifications: [];
     in-out property <bool> has-unread: false;
     in-out property <bool> notification-page-loading: false;
@@ -560,7 +549,6 @@ export global AppState {
     in-out property <image> icon-generation: @image-url("../assets/icons/generation.svg");
     in-out property <image> icon-workspace: @image-url("../assets/icons/workspace.svg");
     in-out property <image> icon-models: @image-url("../assets/icons/models.svg");
-    in-out property <image> icon-inspiration: @image-url("../assets/icons/inspiration.svg");
     in-out property <image> icon-settings: @image-url("../assets/icons/settings.svg");
     in-out property <image> icon-dropdown: @image-url("../assets/icons/dropdown.svg");
     in-out property <image> icon-notifications: @image-url("../assets/icons/notifications.svg");
@@ -578,8 +566,6 @@ export global AppState {
 
     in-out property <string> asset-kind-filter: "game";
     in-out property <string> asset-category-filter: "all";
-    in-out property <string> inspiration-kind-filter: "game";
-    in-out property <string> inspiration-category-filter: "all";
     in-out property <int> asset-character-count: 0;
     in-out property <int> asset-scene-count: 0;
     in-out property <int> asset-ui-count: 0;
@@ -1027,6 +1013,7 @@ export global AppState {
     callback start-ui-extraction(string, float, float);
     callback stop-ui-extraction();
     callback export-ui-extraction-bundle();
+    callback export-ui-extraction-psd();
     callback preview-ui-extraction-bundle();
     callback canvas-split-positions(int) -> [float];
     callback split-canvas-image(string, string, string, [float], [float]);
@@ -1037,10 +1024,8 @@ export global AppState {
     callback select-image-model(string);
     callback select-reasoning-model(string);
     callback refresh-assets();
-    callback refresh-inspiration();
     callback load-more-assets();
     callback load-more-generations();
-    callback load-more-inspiration();
     callback begin-generation-selection();
     callback select-all-generations();
     callback toggle-generation-selection(string);
@@ -1116,7 +1101,6 @@ export global AppState {
     callback continue-image-editor-stroke(float, float, float, float, string, color);
     callback end-image-editor-stroke();
     callback submit-image-edit();
-    callback viewer-use-same();
     callback viewer-use-reference();
     callback viewer-import-to-canvas();
     callback viewer-open-creation-workflow(string, string, string, string);
@@ -1145,4 +1129,165 @@ export global AppState {
     callback delete-notification(string);
     callback clear-all-notifications();
     callback load-more-notifications();
+
+    // Spine Animation Workbench (strictly isolated prompt & runtime state)
+    in-out property <string> spine-subview: "home";
+    in-out property <string> spine-home-tab: "templates";
+    in-out property <string> spine-filter-kind: "all";
+    in-out property <string> spine-filter-category: "all";
+    in-out property <string> spine-search-query: "";
+    in-out property <[SpineTemplateItem]> spine-templates: [];
+    in-out property <[SpineResourceItem]> spine-template-resources: [];
+    in-out property <[SpineResourceItem]> spine-all-resources: [];
+    in-out property <string> spine-selected-template-id: "";
+    in-out property <string> spine-selected-template-name: "";
+    in-out property <int> spine-selected-template-animations-count: 0;
+    in-out property <int> spine-selected-template-parts-count: 0;
+    in-out property <[string]> spine-animation-names: [];
+    in-out property <string> spine-selected-animation: "idle";
+    in-out property <bool> spine-playing: true;
+    in-out property <int> spine-zoom-percent: 100;
+    in-out property <image> spine-template-preview-frame;
+    in-out property <image> spine-resource-preview-frame;
+
+    // Step 2: Isolated concept & parts-sheet generation state
+    in-out property <string> spine-resource-name-draft: "";
+    in-out property <string> spine-concept-prompt: "";
+    in-out property <int> spine-concept-count: 1;
+    in-out property <string> spine-concept-ref-name: "";
+    in-out property <image> spine-concept-ref-image;
+    in-out property <bool> spine-anim-dropdown-open: false;
+    in-out property <[SpineCandidateItem]> spine-candidates: [];
+    in-out property <string> spine-selected-candidate-id: "";
+    in-out property <bool> spine-busy: false;
+    in-out property <string> spine-busy-phase: "";
+    in-out property <int> spine-busy-progress: 0;
+    in-out property <string> spine-status-message: "";
+    in-out property <bool> spine-status-is-error: false;
+
+    // Step 3: Calibration & slot inspector state
+    in-out property <string> spine-active-resource-id: "";
+    in-out property <string> spine-active-resource-name: "";
+    in-out property <string> spine-active-resource-status: "draft";
+    in-out property <[SpineSlotItem]> spine-slots: [];
+    in-out property <string> spine-selected-slot-name: "";
+    in-out property <string> spine-selected-slot-status: "";
+    in-out property <string> spine-selected-slot-size: "";
+    in-out property <int> spine-selected-slot-fit-score: 0;
+    in-out property <float> spine-selected-slot-suggested-rotation: 0;
+    in-out property <bool> spine-selected-slot-hidden: false;
+
+    // Modal A: Detail / Style Precision Editor (调整细节 / 调整款式)
+    in-out property <bool> spine-detail-open: false;
+    in-out property <string> spine-detail-layer: "overlay";
+    in-out property <int> spine-detail-template-opacity: 45;
+    in-out property <string> spine-detail-mode: "transform";
+    in-out property <int> spine-detail-warp-corner: 0;
+    in-out property <image> spine-detail-frame;
+    in-out property <image> spine-detail-tpl-thumb;
+    in-out property <image> spine-detail-res-thumb;
+    in-out property <bool> spine-detail-can-undo: false;
+    in-out property <bool> spine-detail-can-redo: false;
+    in-out property <string> spine-detail-transform-summary: "X 0 · Y 0 · 0° · 100%";
+
+    // Modal B: Raw Sheet Segmentation & Pen Cutout (原图分割与指定)
+    in-out property <bool> spine-segment-open: false;
+    in-out property <string> spine-segment-mode: "islands";
+    in-out property <image> spine-segment-frame;
+    in-out property <[SpineSheetIslandItem]> spine-segment-islands: [];
+    in-out property <int> spine-segment-selected-count: 0;
+    in-out property <int> spine-segment-pen-count: 0;
+
+    // Modal C: Part Rework (部件返工 — strictly isolated rework prompt)
+    in-out property <bool> spine-rework-open: false;
+    in-out property <string> spine-rework-prompt: "";
+    in-out property <int> spine-rework-selected-count: 0;
+    in-out property <image> spine-rework-ref-preview;
+
+    // Modal D: Add Part Variant (新增部件款式 — strictly isolated variant prompt)
+    in-out property <bool> spine-variant-open: false;
+    in-out property <string> spine-variant-prompt: "";
+    in-out property <string> spine-variant-name-draft: "";
+    in-out property <[SpineVariantItem]> spine-variants: [];
+
+    // Modals: Job history, export confirmation & onboarding guide
+    in-out property <bool> spine-jobs-open: false;
+    in-out property <[SpineJobRecordItem]> spine-jobs: [];
+    in-out property <bool> spine-export-open: false;
+    in-out property <string> spine-export-tab: "single";
+    in-out property <[SpineResourceItem]> spine-export-candidates: [];
+    in-out property <int> spine-export-selected-count: 0;
+    in-out property <bool> spine-guide-open: false;
+    in-out property <int> spine-guide-step: 0;
+
+    callback spine-enter-workbench();
+    callback spine-set-home-tab(string);
+    callback spine-set-filter-kind(string);
+    callback spine-set-filter-category(string);
+    callback spine-set-search-query(string);
+    callback spine-select-template(string);
+    callback spine-toggle-favorite-template(string);
+    callback spine-import-local-template();
+    callback spine-select-animation(string);
+    callback spine-toggle-play();
+    callback spine-adjust-zoom(float);
+    callback spine-pan-preview(float, float);
+    callback spine-reset-view();
+    callback spine-open-generate-view();
+    callback spine-back-to-home();
+    callback spine-apply-quick-prompt();
+    callback spine-set-concept-count(int);
+    callback spine-upload-concept-ref();
+    callback spine-drop-concept-ref(data-transfer) -> bool;
+    callback spine-paste-concept-ref();
+    callback spine-clear-concept-ref();
+    callback spine-generate-concepts();
+    callback spine-upload-local-concept();
+    callback spine-select-candidate(string);
+    callback spine-delete-candidate(string);
+    callback spine-generate-parts-atlas();
+    callback spine-cancel-active-job();
+    callback spine-open-resource(string);
+    callback spine-delete-resource(string);
+    callback spine-rename-active-resource(string);
+    callback spine-toggle-active-resource-completed();
+    callback spine-click-preview(string, float, float, float, float);
+    callback spine-select-slot(string);
+    callback spine-nudge-selected-slot(float, float);
+    callback spine-rotate-selected-slot(float);
+    callback spine-scale-selected-slot(float);
+    callback spine-flip-selected-slot(bool);
+    callback spine-toggle-hide-selected-slot();
+    callback spine-replace-selected-slot-png();
+    callback spine-apply-suggested-rotation();
+    callback spine-reset-selected-slot();
+    callback spine-open-detail-editor();
+    callback spine-set-detail-layer(string);
+    callback spine-set-detail-template-opacity(int);
+    callback spine-nudge-warp-corner(int, float, float);
+    callback spine-reset-warp();
+    callback spine-detail-undo();
+    callback spine-detail-redo();
+    callback spine-download-selected-slot-png();
+    callback spine-recompute-selected-slot-fit();
+    callback spine-open-segment-editor();
+    callback spine-segment-click-canvas(float, float, float, float);
+    callback spine-segment-toggle-island(int);
+    callback spine-segment-undo-pen();
+    callback spine-segment-clear-pen();
+    callback spine-segment-apply();
+    callback spine-segment-load-local-sheet();
+    callback spine-open-rework-dialog();
+    callback spine-toggle-rework-slot(string);
+    callback spine-submit-rework();
+    callback spine-open-variant-dialog();
+    callback spine-generate-variant();
+    callback spine-upload-local-variant();
+    callback spine-select-variant(string);
+    callback spine-delete-variant(string);
+    callback spine-rename-variant(string, string);
+    callback spine-open-export-dialog();
+    callback spine-toggle-export-resource(string);
+    callback spine-update-export-skin-name(string, string);
+    callback spine-confirm-export();
 }

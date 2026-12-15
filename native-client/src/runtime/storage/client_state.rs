@@ -7,7 +7,7 @@ use std::sync::OnceLock;
 
 const CLIENT_STATE_FILE_NAME: &str = "client-state.sqlite3";
 const CLIENT_STATE_SCHEMA_VERSION: i32 = 3;
-pub(super) const KNOWN_DEVICE_SETTING_KEYS: [&str; 12] = [
+pub(super) const KNOWN_DEVICE_SETTING_KEYS: [&str; 11] = [
     "export_directory",
     "theme_id",
     "card_style",
@@ -17,10 +17,10 @@ pub(super) const KNOWN_DEVICE_SETTING_KEYS: [&str; 12] = [
     "font_size",
     "generation_gallery_layout",
     "asset_gallery_layout",
-    "inspiration_gallery_layout",
     "contact_popup_last_shown_version",
     "seen_feature_badges",
 ];
+const RETIRED_DEVICE_SETTING_KEYS: [&str; 1] = ["inspiration_gallery_layout"];
 const V1_TABLES: [&str; 8] = [
     "assets",
     "asset_references",
@@ -1179,8 +1179,10 @@ fn read_device_rows(connection: &Connection) -> Result<BTreeMap<String, String>>
         .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?)))?
         .collect::<rusqlite::Result<BTreeMap<_, _>>>()?;
     anyhow::ensure!(
-        rows.keys()
-            .all(|key| KNOWN_DEVICE_SETTING_KEYS.contains(&key.as_str())),
+        rows.keys().all(|key| {
+            KNOWN_DEVICE_SETTING_KEYS.contains(&key.as_str())
+                || RETIRED_DEVICE_SETTING_KEYS.contains(&key.as_str())
+        }),
         "未知设备设置项"
     );
     Ok(rows)
@@ -1201,6 +1203,9 @@ fn read_device_settings(connection: &Connection) -> Result<Option<DeviceSettings
     ))
 }
 fn write_device_rows(tx: &Transaction<'_>, data: &DeviceSettings) -> Result<()> {
+    for key in RETIRED_DEVICE_SETTING_KEYS {
+        tx.execute("DELETE FROM device_settings WHERE key = ?1", params![key])?;
+    }
     for (key, value) in serde_json::to_value(data.normalized())?
         .as_object()
         .ok_or_else(|| anyhow!("设备设置无效"))?

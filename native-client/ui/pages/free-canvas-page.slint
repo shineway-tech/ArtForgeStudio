@@ -20,15 +20,11 @@ component FreeCanvasCard {
     in property <string> badge: "";
 
     Rectangle {
-        background: AppTheme.panel;
+        background: card-touch.has-hover ? AppTheme.panel-soft : AppTheme.panel;
         border-radius: 16px;
         border-width: card-touch.has-hover ? 2px : 1px;
         border-color: card-touch.has-hover ? AppTheme.accent : AppTheme.border;
-        drop-shadow-blur: card-touch.has-hover ? 18px : 10px;
-        drop-shadow-color: card-touch.has-hover ? #00d98233 : #07130f18;
-        drop-shadow-offset-y: card-touch.has-hover ? 7px : 4px;
         animate border-color { duration: 120ms; }
-        animate drop-shadow-blur { duration: 120ms; }
 
         artwork-frame := Rectangle {
             x: 8px;

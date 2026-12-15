@@ -90,7 +90,7 @@ component VideoCreditBalance {
 
 export component TopBar {
     property <length> action-gap: 8px;
-    property <bool> image-creation-page: AppState.page == "free-canvas" || AppState.page == "canvas";
+    property <bool> image-creation-page: AppState.page == "free-canvas" || AppState.page == "canvas" || AppState.page == "spine-workbench";
     property <bool> show-models: AppState.page == "generation" || root.image-creation-page;
     property <length> gift-width: 48px;
     property <length> language-width: 94px;
@@ -112,7 +112,7 @@ export component TopBar {
             x: 18px;
             y: 0px;
             width: 94px;
-            height: parent.height;
+            height: 58px;
             background: transparent;
             if AppState.page != "welcome" && AppState.page != "generation": PillButton {
                 x: 0px;

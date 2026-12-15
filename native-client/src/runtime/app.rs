@@ -103,6 +103,7 @@ pub(super) fn run() -> Result<()> {
     let enhancement_shutdown = shutdown_enhancement_workers();
     let cutout_shutdown = shutdown_cutout_workers();
     let ui_extraction_shutdown = shutdown_ui_extraction_workers();
+    let spine_workbench_shutdown = shutdown_spine_workbench_workers();
     let canvas_shutdown = drain_canvas_workers_for_shutdown();
     let activation_shutdown=match &context.account_transition {
         Some(coordinator)=>coordinator.shutdown(),None=>Ok(()),
@@ -119,6 +120,7 @@ pub(super) fn run() -> Result<()> {
     enhancement_shutdown?;
     cutout_shutdown?;
     ui_extraction_shutdown?;
+    spine_workbench_shutdown?;
     canvas_shutdown?;
     activation_shutdown?;
     result?;
@@ -400,6 +402,7 @@ pub(super) fn wire_callbacks(app: &AppWindow, context: AppContext) {
             let state = app.global::<AppState>();
             if state.get_logged_in() {
                 navigate_to_with_store(&app, &store.borrow(), "generation");
+                sync_spine_playback_timer(&app);
             } else {
                 state.set_auth_open(true);
                 if state.get_auth_method().as_str() == "wechat"
@@ -452,6 +455,11 @@ pub(super) fn wire_callbacks(app: &AppWindow, context: AppContext) {
                 if page.as_str() == "settings" {
                     refresh_storage_usage_async(&app);
                 }
+                if page.as_str() == "spine-workbench" {
+                    enter_spine_workbench(&app, &context);
+                } else {
+                    sync_spine_playback_timer(&app);
+                }
             }
         });
     }
@@ -484,6 +492,7 @@ pub(super) fn wire_callbacks(app: &AppWindow, context: AppContext) {
                     return;
                 }
                 navigate_to_with_store(&app, &store.borrow(), "generation");
+                sync_spine_playback_timer(&app);
             }
         });
     }
@@ -558,7 +567,6 @@ pub(super) fn wire_callbacks(app: &AppWindow, context: AppContext) {
             match scope.as_str() {
                 "generation" => state.set_generation_gallery_layout(layout),
                 "assets" => state.set_asset_gallery_layout(layout),
-                "inspiration" => state.set_inspiration_gallery_layout(layout),
                 _ => return,
             }
             save_device_settings(&app);
@@ -670,6 +678,7 @@ pub(super) fn wire_callbacks(app: &AppWindow, context: AppContext) {
     wire_prompt_preview_callbacks(app);
     wire_generation_callbacks(app, context.clone());
     wire_ui_extraction_callbacks(app, context.clone());
+    wire_spine_workbench_callbacks(app, context.clone());
     wire_prompt_task_recovery_callbacks(app, context.clone());
     wire_viewer_callbacks(app, context.clone());
     wire_video_generation_callbacks(app, context.clone());
@@ -688,6 +697,7 @@ fn observe_required_upgrade(weak: Weak<AppWindow>, context: AppContext) {
         cancel_enhancement_workers_for_upgrade();
         cancel_cutout_workers_for_upgrade();
         cancel_active_ui_extraction();
+        cancel_active_spine_workbench_jobs();
         // Revocation UI is outside ordinary admission and outside the latch lock.
         // The process-wide upgrade applies to the identity currently published,
         // never a late request's owner or an inferred logout target.

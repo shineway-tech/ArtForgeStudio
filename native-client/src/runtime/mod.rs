@@ -148,6 +148,9 @@ use viewer_callbacks::*;
 #[path = "callbacks/ui_extraction.rs"]
 mod ui_extraction_callbacks;
 use ui_extraction_callbacks::*;
+#[path = "callbacks/spine_workbench.rs"]
+mod spine_workbench_callbacks;
+use spine_workbench_callbacks::*;
 #[path = "callbacks/video_generation.rs"]
 mod video_generation_callbacks;
 use video_generation_callbacks::*;
@@ -156,9 +159,6 @@ mod video_image_callbacks;
 use video_image_callbacks::*;
 mod configuration;
 use configuration::*;
-#[path = "features/inspiration.rs"]
-mod inspiration;
-use inspiration::*;
 #[path = "features/viewer.rs"]
 mod viewer;
 use viewer::*;
@@ -203,12 +203,24 @@ use video_cover::*;
 #[path = "services/ui_component_extraction.rs"]
 mod ui_component_extraction;
 use ui_component_extraction::*;
+#[path = "services/psd_writer.rs"]
+mod psd_writer;
+use psd_writer::*;
+#[path = "services/ui_psd_decomposition.rs"]
+mod ui_psd_decomposition;
+use ui_psd_decomposition::*;
 #[path = "services/ui_layout_extraction.rs"]
 mod ui_layout_extraction;
 use ui_layout_extraction::*;
 #[path = "services/ui_skinning_harness.rs"]
 mod ui_skinning_harness;
 use ui_skinning_harness::*;
+#[path = "services/spine_runtime.rs"]
+mod spine_runtime;
+use spine_runtime::*;
+#[path = "services/spine_workbench_service.rs"]
+mod spine_workbench_service;
+use spine_workbench_service::*;
 #[path = "storage/local_store.rs"]
 mod local_store;
 use local_store::*;

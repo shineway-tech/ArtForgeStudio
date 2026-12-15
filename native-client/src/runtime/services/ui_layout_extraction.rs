@@ -129,12 +129,16 @@ pub(super) struct AlignedExtractedUiElement {
 pub(super) struct UiRestorationBundleReport {
     pub(super) bundle_dir: PathBuf,
     pub(super) element_count: usize,
+    pub(super) text_count: usize,
+    pub(super) group_count: usize,
     pub(super) ai_cutout_count: usize,
     pub(super) chroma_key_count: usize,
     pub(super) fallback_count: usize,
     pub(super) slice_count: usize,
     pub(super) contract_passed: bool,
     pub(super) recommended_board_color: String,
+    pub(super) psd_path: PathBuf,
+    pub(super) clean_background_path: Option<PathBuf>,
     pub(super) html_path: PathBuf,
     pub(super) layout_json_path: PathBuf,
     pub(super) engine_json_path: PathBuf,
@@ -179,11 +183,11 @@ pub(super) fn build_ui_layout_analysis_prompt(
 ) -> String {
     let base = if english {
         format!(
-            "Perform an EXHAUSTIVE top-to-bottom UI component inventory of the uploaded game UI image ({canvas_width}x{canvas_height} px) using the game-ui-skinning-harness Slot contract methodology. Do NOT stop early or omit the bottom half of the screen! Scan EVERY region in order: (1) Top status bar: star/level badge, currency icons (gems, coins), dark pill frames, '+' buttons, dropdowns, '...' and circular system buttons; (2) Header row: player profile frame, event promo banners, top-right utility buttons; (3) ALL left-column feature icons one-by-one AND ALL right-column feature icons one-by-one (never bundle multiple icons into one strip and never skip any icon!); (4) Center area: centerpiece stage/island emblem, reward cards, progress bars, task/shop ribbons; (5) Middle slot row: EVERY chest/item slot (empty slots AND unlocked/active chest slots); (6) Bottom area: ALL CTA action buttons, chat bubble button, AND EVERY individual icon on the bottom navigation bar. Return ONLY valid JSON with no markdown fences and no extra prose, using this exact schema: {{\"elements\":[{{\"id\":\"panel_main\",\"name\":\"Main Panel\",\"type\":\"panel\",\"parent\":\"root\",\"z_index\":1,\"bbox\":[x1,y1,x2,y2],\"needs_cutout\":true,\"render_mode\":\"nine_slice\",\"repeat\":false,\"dynamic_children\":[\"title_text\"],\"forbidden_baked\":[\"text\",\"numbers\"],\"states\":[\"default\"]}}]}}. Rules: 1) bbox MUST be four integers [x1, y1, x2, y2] in normalized 0..1000 coordinates (0=left/top, 1000=right/bottom). 2) Do NOT output the full-screen background (>85% area). 3) List every distinct UI element individually with zero duplicates. 4) Return up to {MAX_UI_LAYOUT_ELEMENTS} complete UI elements covering the entire screen from top bar down to bottom navigation icons."
+            "IGNORE any prose or style description format. Output ONLY raw JSON (no markdown, no explanation) decomposing this {canvas_width}x{canvas_height} game UI screenshot into layered PSD graphic assets AND separate editable text layers. Schema: {{\"elements\":[{{\"id\":\"profile_panel\",\"name\":\"Profile Base\",\"type\":\"panel\",\"parent\":\"root\",\"bbox\":[x1,y1,x2,y2],\"z_index\":1}}],\"texts\":[{{\"id\":\"player_name\",\"name\":\"Player Name\",\"parent\":\"profile_panel\",\"text\":\"Hero\",\"bbox\":[x1,y1,x2,y2],\"color\":\"#FFFFFF\",\"bold\":true}}]}}. Rules: 1) bbox is 4 integers [x1,y1,x2,y2] in 0..1000 normalized coords. 2) type is panel,button,icon,bar,badge,frame,tab,slot,decoration. 3) NEVER invent invisible wrapper boxes over empty scene gaps (list each separate currency pill, each floating circular side button, settings gear, mail icon, quest arrows, and bottom nav dock individually). 4) Set parent to the truly enclosing visible panel/bar id (or \"root\"). 5) Put ALL visible UI text & numbers into \"texts\" with exact text string. 6) Skip full-screen background (>85% area). Up to 48 elements and 32 texts."
         )
     } else {
         format!(
-            "请按照游戏 UI 换皮 Harness 的「全量结构树 + 三层 Slot 合约」方法，对这张上传的游戏 UI 界面图（尺寸 {canvas_width}x{canvas_height} 像素）做从上到下的全量逐件盘点，绝对不要漏掉画面下半区或小图标！请严格按以下 6 个区域逐一列出所有独立 UI 组件：（1）顶部状态栏：星级/等级徽章、钻石/金币等货币图标、深色数值胶囊底框、+号加号按钮、下拉箭头、更多(...)与圆形功能键；（2）头部功能区：玩家资料底框、活动横幅、右上角各独立小按钮；（3）左侧全部功能入口图标逐个拆出 + 右侧全部功能入口图标逐个拆出（严禁把一列多个图标打包成一条，严禁遗漏任何一个！）；（4）中央展示区：中央主视觉场景徽章/岛屿装饰、奖励弹窗卡片、进度条、任务/特惠横条；（5）中下槽位区：全部宝箱/道具槽位（包括所有空置槽位与解锁中宝箱）；（6）底部操作与导航区：全部核心操作按钮、聊天气泡按钮、以及底部导航栏上的每一个独立图标！请严格只返回合法 JSON，不要输出 Markdown 代码块、解释文字或前后缀，格式必须为：{{\"elements\":[{{\"id\":\"panel_main\",\"name\":\"主面板底框\",\"type\":\"panel\",\"parent\":\"root\",\"z_index\":1,\"bbox\":[x1,y1,x2,y2],\"needs_cutout\":true,\"render_mode\":\"nine_slice\",\"repeat\":false,\"dynamic_children\":[\"title_text\"],\"forbidden_baked\":[\"text\",\"numbers\"],\"states\":[\"default\"]}}]}}。规则：1）bbox 必须是 4 个 0~1000 归一化整数 [x1, y1, x2, y2]。2）不要输出占画面超过 85% 面积的全屏纯背景。3）同类多个不同图标必须逐个列出，禁止重复同一组件。4）最多输出 {MAX_UI_LAYOUT_ELEMENTS} 个覆盖全屏从顶栏到底部导航栏的完整 UI 组件。"
+            "请忽略画风散文描述，严格只输出纯 JSON（禁止 Markdown 代码块、禁止解释文字），将这张 {canvas_width}x{canvas_height} 游戏界面图按分层 PSD 切图标准拆解为「图形素材 elements」和「可编辑文字图层 texts」。唯一输出格式：{{\"elements\":[{{\"id\":\"profile_panel\",\"name\":\"资料底板\",\"type\":\"panel\",\"parent\":\"root\",\"bbox\":[x1,y1,x2,y2],\"z_index\":1}}],\"texts\":[{{\"id\":\"player_name\",\"name\":\"玩家名称\",\"parent\":\"profile_panel\",\"text\":\"星穹旅者\",\"bbox\":[x1,y1,x2,y2],\"color\":\"#FFFFFF\",\"bold\":true}}]}}。规则：1）bbox 为 4 个 0~1000 归一化整数 [x1,y1,x2,y2]；2）type 取 panel/button/icon/bar/badge/frame/tab/slot/decoration；3）严禁凭空合并有背景露空的区域为虚拟大底板（例如顶部 3 个独立货币栏各自拆开列出，右侧悬浮圆形按钮各自拆开列出，不要建“右侧菜单底板”），同时不要遗漏设置齿轮、任务前往箭头、底部石砌导航台底座；4）仅当控件确实画在可见底板内部时，parent 指向所属底板 id（否则填 root）；5）把界面中所有可见文字与数字全部拆入 texts 并填准确文本；6）排除占画面>85%的全屏背景；最多 48 个图形元素、32 个文字图层。"
         )
     };
     let extra = user_description.trim();
@@ -196,9 +200,9 @@ pub(super) fn build_ui_layout_analysis_prompt(
     }
 }
 
-/// Port of Stage B Production Board prompt from `references/双阶段提示词与负面约束.md`.
-/// Generates a high-density 16:9 5-row Game UI Kit atlas covering EVERY component from top bar to bottom nav
-/// plus reusable empty containers and atomic micro UI icons on a single uniform chroma background.
+/// Generates a faithful 16:9 solid-chroma Stage-B UI Production Board containing ONLY the real
+/// UI widgets from the uploaded screenshot (clean text-free baseplates + individual icons/buttons/badges,
+/// zero invented filler clipart) so local color-preserving chroma_key + despill extracts spotless transparent PNGs.
 pub(super) fn build_stage_b_production_board_prompt(
     slots: &[DetectedUiElement],
     recommended_bg_hex: &str,
@@ -206,11 +210,12 @@ pub(super) fn build_stage_b_production_board_prompt(
     english: bool,
 ) -> String {
     let color_label = chroma_color_label(recommended_bg_hex, english);
-    // Keep the component checklist compact & deduplicated so the full prompt stays concise (~800-1200 chars),
-    // fast for image models, and well under any server prompt length limits.
     let mut seen_names = BTreeSet::new();
     let mut compact_names = Vec::new();
-    for slot in slots.iter().take(42) {
+    for slot in slots.iter().take(48) {
+        if slot.element_type == "text" || slot.element_type == "background" {
+            continue;
+        }
         let name = slot.name.trim();
         if !name.is_empty() && seen_names.insert(name.to_lowercase()) {
             compact_names.push(name.to_string());
@@ -218,38 +223,43 @@ pub(super) fn build_stage_b_production_board_prompt(
     }
     let sep = if english { ", " } else { "、" };
     let inventory = compact_names.join(sep);
+    let item_count = compact_names.len();
     let extra = user_description.trim();
 
     if english {
         let mut prompt = format!(
-            "Create a high-density 16:9 2D Game UI Asset Kit Sprite Sheet (Stage B Production Board) deconstructing EVERY UI widget from the uploaded reference screenshot into clean, modular game-dev assets.\n\
-             Style: Keep the EXACT art style, palette, dark outlines, bevels, glossy highlights, and shapes of the reference UI.\n\
-             Background: ONE 100% flat uniform solid {color_label} background ONLY with >=4% solid {recommended_bg_hex} outer margin. ZERO gradients, vignette, checkerboard, grid lines, borders, cast board shadows, or captions.\n\
-             Layout: Pack 35–55 compact components neatly into 5 balanced horizontal rows with clean solid {recommended_bg_hex} gaps (>=24px), ZERO touching/overlap, ZERO duplicates, ZERO full phone mockup, ZERO game sky background:\n\
-             Row 1: Decomposed top-bar pieces (star/gem/coin icons, EMPTY dark pill frames without numbers, '+' buttons, dropdown, '...', circular buttons).\n\
-             Row 2: Clean player profile banner (empty avatar slot, no hardcoded username/score), event banner, top-right utility buttons.\n\
-             Row 3: ALL left & right feature icons (each once, no duplicates), central emblem/card, progress track, task/coin bar.\n\
-             Row 4: ALL chest/item slots (empty & active), CTA buttons, chat button, and ALL individual bottom navigation icons.\n\
-             Row 5: Matching-style atomic micro UI icons (red '!' badge, checkmarks, cross, crown, gems, coins, '+', arrows, gear, '?', lock, gift, shield).\n\
-             Reference components to include: {inventory}."
+            "Create a 16:9 2D Game UI Asset Kit Sprite Sheet (Stage B Production Board) extracting ONLY the exact UI widgets present in the uploaded reference screenshot into clean, isolated, ready-to-cut PNG assets.\n\
+             Art Fidelity: Preserve the EXACT art style, colors, outlines, bevels, wood/parchment/gold/stone textures, and silhouettes of the uploaded screenshot.\n\
+             Solid Chroma Background: ONE 100% flat uniform solid {color_label} background ONLY with >=4% solid {recommended_bg_hex} outer margin. ZERO gradients, vignette, checkerboard, grid lines, dividers, labels, numbers, cast board shadows, or game scenery/characters.\n\
+             Strict Exact-Count Layout (CRITICAL): Arrange ONLY the real UI widgets from the reference screenshot in neat horizontal rows with generous >=28px pure {recommended_bg_hex} spacing between EVERY piece (ZERO touching/overlap, ZERO duplicates, ZERO invented filler/generic icons that do not exist in the reference screenshot).\n\
+             Clean Baseplates vs Atomic Icons: Reusable container frames/panels/currency pills/progress tracks MUST be drawn CLEAN and EMPTY with all dynamic player names, numbers, and task text removed; standalone icons, avatar frames, circular buttons, '+' buttons, arrows, red '!' badges, bottom nav dock, and main CTA buttons MUST be drawn complete and crisp."
         );
+        if !inventory.is_empty() {
+            prompt.push_str(&format!(
+                "\nExact component checklist ({item_count} items — extract EVERY one of these, do not omit or invent unrelated icons): {inventory}."
+            ));
+        } else {
+            prompt.push_str("\nExtract EVERY visible UI widget in the uploaded reference screenshot from top bar, banners, quest/info panels, side circular buttons, bottom nav dock & buttons to main CTA button (excluding background scenery and characters; do NOT invent extra filler icons).");
+        }
         if !extra.is_empty() {
             prompt.push_str(&format!("\nAdditional user instructions: {extra}"));
         }
         prompt
     } else {
         let mut prompt = format!(
-            "根据上传的游戏 UI 参考截图，生成一张 16:9 高密度全量拆解的 2D 游戏 UI 素材图集（Stage B Sprite Sheet），方便前端与游戏开发直接拼装复用。\n\
-             画风一致：100% 还原原图每个控件的画风、配色、粗描边、高光倒角与造型。\n\
-             纯色底规范：整张 16:9 画布只使用单一均匀{color_label}纯色背景，四边留约 4% 纯 {recommended_bg_hex} 边距；严禁渐变、暗角、棋盘格、网格线、框线、背景投影、序号或说明文字。\n\
-             5 行高密度不重复排版（相邻控件间留 24~36px 纯 {recommended_bg_hex} 间距，互不接触不重叠，严禁重复画同一图标，严禁画完整手机预览图或蓝天场景）：\n\
-             第1行：拆解顶栏（星级/钻石/金币图标、去掉数字的空深色胶囊底框、独立+按钮、下拉/.../圆形键）；\n\
-             第2行：干净玩家资料底框（空头像槽、去掉用户名和分数）、活动横幅、右上角各独立功能按钮；\n\
-             第3行：左侧全部入口图标与右侧全部入口图标（每件仅一次，含基金/月卡等）、中央装饰/奖励卡片、进度条、任务金币条；\n\
-             第4行：全部宝箱槽位（空置与解锁中）、核心操作按钮、聊天按钮、以及底部导航栏每一个独立图标；\n\
-             第5行：同画风原子级通用小图标与角标一排（红点感叹号、对勾、叉号、皇冠、宝石、金币、+号、箭头、齿轮、问号、锁、礼包、盾牌等）。\n\
-             参考图必须覆盖的组件：{inventory}。"
+            "根据上传的游戏界面参考截图，生成一张 16:9 精准拆解的 2D 游戏 UI 切图素材板（Stage B Sprite Sheet），用于透明抠图与分层 PSD 拼装。\n\
+             画风 100% 还原：严格保持原图每个 UI 控件的配色、粗描边、材质（羊皮纸/金属金边/紫底/石砌底座）、高光与造型。\n\
+             纯色抠图底规范：整张 16:9 画布只使用单一绝对均匀的{color_label}纯色背景，四边留约 4% 纯 {recommended_bg_hex} 边距；严禁渐变、暗角、棋盘格、网格线、框线、投影、文字标注、序号，严禁出现游戏背景场景或大立绘角色。\n\
+             严格按原图数量精准排版（核心要求）：只绘制参考截图中真实存在的 UI 控件，按从上到下整齐排成数行，每两个独立控件之间必须留足 28~40px 纯 {recommended_bg_hex} 间距（互不粘连、互不重叠、严禁重复绘制同一控件、严禁凭空编造原图中不存在的通用小图标或多余道具）。\n\
+             无字底板与独立元件分离：玩家资料底板、金币/宝石/体力胶囊底框、经验轨道、任务羊皮纸面板等可复用底板必须做成干净无文字、无数字的空底板；头像框、各类功能图标、加号按钮、前往箭头、红点角标、设置齿轮、信封、底部导航底座与主按钮均完整清晰绘制。"
         );
+        if !inventory.is_empty() {
+            prompt.push_str(&format!(
+                "\n严格对应以下 {item_count} 项原图 UI 组件清单（逐一绘制，不遗漏也不凭空多画无关图标）：{inventory}。"
+            ));
+        } else {
+            prompt.push_str("\n请只提取参考截图中真实存在的全部 UI 控件（顶部资料栏与货币栏、信封与设置齿轮、活动横幅、空任务面板及内部小图标/箭头、签到礼盒、右侧各圆形功能图标、底部导航台底座与各导航按钮、主操作按钮及红点角标），不要画背景场景与大立绘，也不要凭空增加无关图标。");
+        }
         if !extra.is_empty() {
             prompt.push_str(&format!("\n用户补充要求：{extra}"));
         }
@@ -282,9 +292,8 @@ pub(super) fn parse_island_matching_response(
     raw_text: &str,
     island_count: usize,
 ) -> Result<Vec<IslandSlotMatch>> {
-    let json_text = extract_json_payload(raw_text)
+    let root = parse_tolerant_json_value(raw_text)
         .ok_or_else(|| anyhow!("未能解析孤岛匹配 JSON"))?;
-    let root: Value = serde_json::from_str(json_text)?;
     let arr = root
         .as_array()
         .or_else(|| {
@@ -481,25 +490,34 @@ pub(super) fn parse_ui_layout_analysis(
         canvas_width >= MIN_UI_ELEMENT_EDGE && canvas_height >= MIN_UI_ELEMENT_EDGE,
         "原图尺寸过小，无法提取 UI 元素"
     );
-    let json_text = extract_json_payload(raw_text)
+    let root = parse_tolerant_json_value(raw_text)
         .ok_or_else(|| anyhow!("模型未返回可解析的 UI 元素坐标 JSON"))?;
-    let root: Value =
-        serde_json::from_str(json_text).map_err(|error| anyhow!("UI 布局 JSON 解析失败：{error}"))?;
     let explicit_pixels = root
         .as_object()
         .and_then(|obj| obj.get("coordinate_space"))
         .and_then(Value::as_str)
         .is_some_and(|space| space.eq_ignore_ascii_case("pixels") || space.eq_ignore_ascii_case("px"));
-    let items = if let Some(array) = root.as_array() {
-        array
+    let items_owned: Vec<Value>;
+    let items: &[Value] = if let Some(array) = root.as_array() {
+        array.as_slice()
     } else if let Some(obj) = root.as_object() {
-        obj.get("elements")
+        if let Some(arr) = obj
+            .get("elements")
             .or_else(|| obj.get("slots"))
             .or_else(|| obj.get("items"))
             .or_else(|| obj.get("components"))
             .or_else(|| obj.get("layers"))
+            .or_else(|| obj.get("ui_elements"))
             .and_then(Value::as_array)
-            .ok_or_else(|| anyhow!("模型返回的 JSON 中缺少 elements 列表"))?
+        {
+            arr.as_slice()
+        } else {
+            items_owned = salvage_json_objects_from_text(raw_text);
+            if items_owned.is_empty() {
+                anyhow::bail!("模型返回的 JSON 中缺少 elements 列表");
+            }
+            items_owned.as_slice()
+        }
     } else {
         anyhow::bail!("模型返回的 JSON 格式不受支持");
     };
@@ -711,37 +729,165 @@ fn normalize_render_mode(explicit: Option<&str>, element_type: &str, bbox: Pixel
     }
 }
 
-fn extract_json_payload(raw: &str) -> Option<&str> {
+fn strip_trailing_json_commas(input: &str) -> String {
+    let bytes = input.as_bytes();
+    let mut out = String::with_capacity(input.len());
+    let mut in_str = false;
+    let mut escape = false;
+    let mut i = 0usize;
+    while i < bytes.len() {
+        let ch = input[i..].chars().next().unwrap();
+        let len = ch.len_utf8();
+        if in_str {
+            out.push(ch);
+            if escape {
+                escape = false;
+            } else if ch == '\\' {
+                escape = true;
+            } else if ch == '"' {
+                in_str = false;
+            }
+            i += len;
+            continue;
+        }
+        if ch == '"' {
+            in_str = true;
+            out.push(ch);
+            i += len;
+            continue;
+        }
+        if ch == ',' {
+            let rest = input[i + len..].trim_start();
+            if rest.starts_with(']') || rest.starts_with('}') {
+                i += len;
+                continue;
+            }
+        }
+        out.push(ch);
+        i += len;
+    }
+    out
+}
+
+fn try_parse_json_lenient(candidate: &str) -> Option<Value> {
+    let trimmed = candidate.trim();
+    if trimmed.is_empty() {
+        return None;
+    }
+    if let Ok(v) = serde_json::from_str::<Value>(trimmed) {
+        return Some(v);
+    }
+    let cleaned = strip_trailing_json_commas(trimmed);
+    serde_json::from_str::<Value>(&cleaned).ok()
+}
+
+/// Salvages every complete balanced JSON object `{...}` from a potentially truncated
+/// or prose-wrapped LLM response (e.g. when `max_tokens` cuts off the closing `]}`).
+fn salvage_json_objects_from_text(raw: &str) -> Vec<Value> {
+    let mut out = Vec::new();
+    let mut in_str = false;
+    let mut escape = false;
+    let mut depth = 0i32;
+    let mut obj_start: Option<usize> = None;
+
+    for (idx, ch) in raw.char_indices() {
+        if in_str {
+            if escape {
+                escape = false;
+            } else if ch == '\\' {
+                escape = true;
+            } else if ch == '"' {
+                in_str = false;
+            }
+            continue;
+        }
+        match ch {
+            '"' => in_str = true,
+            '{' => {
+                if depth == 0 {
+                    obj_start = Some(idx);
+                }
+                depth += 1;
+            }
+            '}' => {
+                if depth > 0 {
+                    depth -= 1;
+                    if depth == 0 {
+                        if let Some(start) = obj_start.take() {
+                            let slice = &raw[start..=idx];
+                            if let Some(Value::Object(map)) = try_parse_json_lenient(slice) {
+                                // Only keep objects that look like UI elements or match entries
+                                if map.contains_key("bbox")
+                                    || map.contains_key("box")
+                                    || map.contains_key("bounds")
+                                    || map.contains_key("box_2d")
+                                    || map.contains_key("rect")
+                                    || map.contains_key("island_index")
+                                    || (map.contains_key("x") && map.contains_key("y"))
+                                {
+                                    out.push(Value::Object(map));
+                                } else if let Some(arr) = map
+                                    .get("elements")
+                                    .or_else(|| map.get("matches"))
+                                    .and_then(Value::as_array)
+                                {
+                                    out.extend(arr.iter().cloned());
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    // If outer `{ "elements": [ {...}, {...}, <truncated>` never closed depth 0,
+    // scan again starting after the first `[` so inner element objects are depth 0!
+    if out.is_empty() {
+        if let Some(arr_pos) = raw.find('[') {
+            return salvage_json_objects_from_text(&raw[arr_pos + 1..]);
+        }
+    }
+    out
+}
+
+pub(super) fn parse_tolerant_json_value(raw: &str) -> Option<Value> {
     let trimmed = raw.trim();
     if trimmed.is_empty() {
         return None;
     }
     if let Some(fenced) = strip_markdown_json_fence(trimmed) {
-        if serde_json::from_str::<Value>(fenced).is_ok() {
-            return Some(fenced);
+        if let Some(v) = try_parse_json_lenient(fenced) {
+            return Some(v);
         }
     }
-    if serde_json::from_str::<Value>(trimmed).is_ok() {
-        return Some(trimmed);
+    if let Some(v) = try_parse_json_lenient(trimmed) {
+        return Some(v);
     }
-    let start_obj = trimmed.find('{');
-    let start_arr = trimmed.find('[');
-    let (start, open, close) = match (start_obj, start_arr) {
-        (Some(o), Some(a)) if a < o => (a, '[', ']'),
-        (Some(o), _) => (o, '{', '}'),
-        (None, Some(a)) => (a, '[', ']'),
-        (None, None) => return None,
-    };
-    let end = trimmed.rfind(close)?;
-    if end <= start {
-        return None;
+    // Try every plausible JSON root slice (handles prose containing `[1]` before `{"elements":...}`)
+    for (open, close) in [('{', '}'), ('[', ']')] {
+        let mut search_from = 0usize;
+        while let Some(rel) = trimmed[search_from..].find(open) {
+            let start = search_from + rel;
+            if let Some(end) = trimmed.rfind(close) {
+                if end > start {
+                    if let Some(v) = try_parse_json_lenient(&trimmed[start..=end]) {
+                        return Some(v);
+                    }
+                }
+            }
+            search_from = start + 1;
+            if search_from >= trimmed.len() || search_from > 4096 {
+                break;
+            }
+        }
     }
-    let slice = &trimmed[start..=end];
-    if slice.starts_with(open) {
-        Some(slice)
-    } else {
-        None
+    // Last-resort salvage for truncated LLM responses missing closing `]}`
+    let salvaged = salvage_json_objects_from_text(trimmed);
+    if !salvaged.is_empty() {
+        return Some(Value::Array(salvaged));
     }
+    None
 }
 
 fn strip_markdown_json_fence(text: &str) -> Option<&str> {
@@ -749,8 +895,23 @@ fn strip_markdown_json_fence(text: &str) -> Option<&str> {
     let after_fence = &text[start + 3..];
     let body_start = after_fence.find('\n')? + 1;
     let body = &after_fence[body_start..];
-    let end = body.rfind("```")?;
-    Some(body[..end].trim())
+    if let Some(end) = body.rfind("```") {
+        Some(body[..end].trim())
+    } else {
+        // Handle truncated markdown code block missing closing ```
+        Some(body.trim())
+    }
+}
+
+fn parse_json_number_lenient(val: &Value) -> Option<f64> {
+    if let Some(n) = val.as_f64() {
+        return Some(n);
+    }
+    let s = val.as_str()?.trim();
+    if let Some(pct) = s.strip_suffix('%') {
+        return pct.trim().parse::<f64>().ok().map(|v| v * 10.0);
+    }
+    s.strip_suffix("px").unwrap_or(s).trim().parse::<f64>().ok()
 }
 
 fn parse_item_bbox(
@@ -759,38 +920,51 @@ fn parse_item_bbox(
     canvas_height: u32,
     explicit_pixels: bool,
 ) -> Option<PixelRect> {
+    if let Some(arr) = obj.get("box_2d").and_then(Value::as_array) {
+        if arr.len() == 4 {
+            // Gemini box_2d is [ymin, xmin, ymax, xmax] in 0..1000
+            let y1 = parse_json_number_lenient(&arr[0])?;
+            let x1 = parse_json_number_lenient(&arr[1])?;
+            let y2 = parse_json_number_lenient(&arr[2])?;
+            let x2 = parse_json_number_lenient(&arr[3])?;
+            return convert_box_coords(x1, y1, x2, y2, false, canvas_width, canvas_height, explicit_pixels);
+        }
+    }
     if let Some(arr) = obj
         .get("bbox")
         .or_else(|| obj.get("box"))
         .or_else(|| obj.get("bounds"))
+        .or_else(|| obj.get("coordinates"))
+        .or_else(|| obj.get("coords"))
         .and_then(Value::as_array)
     {
         if arr.len() == 4 {
-            let a = arr[0].as_f64()?;
-            let b = arr[1].as_f64()?;
-            let c = arr[2].as_f64()?;
-            let d = arr[3].as_f64()?;
+            let a = parse_json_number_lenient(&arr[0])?;
+            let b = parse_json_number_lenient(&arr[1])?;
+            let c = parse_json_number_lenient(&arr[2])?;
+            let d = parse_json_number_lenient(&arr[3])?;
             return convert_box_coords(a, b, c, d, false, canvas_width, canvas_height, explicit_pixels);
         }
     }
     let rect_obj = obj
         .get("rect")
         .or_else(|| obj.get("bbox"))
+        .or_else(|| obj.get("position"))
         .and_then(Value::as_object)
         .unwrap_or(obj);
     if let (Some(x), Some(y), Some(w), Some(h)) = (
-        rect_obj.get("x").or_else(|| rect_obj.get("left")).and_then(Value::as_f64),
-        rect_obj.get("y").or_else(|| rect_obj.get("top")).and_then(Value::as_f64),
-        rect_obj.get("width").or_else(|| rect_obj.get("w")).and_then(Value::as_f64),
-        rect_obj.get("height").or_else(|| rect_obj.get("h")).and_then(Value::as_f64),
+        rect_obj.get("x").or_else(|| rect_obj.get("left")).and_then(parse_json_number_lenient),
+        rect_obj.get("y").or_else(|| rect_obj.get("top")).and_then(parse_json_number_lenient),
+        rect_obj.get("width").or_else(|| rect_obj.get("w")).and_then(parse_json_number_lenient),
+        rect_obj.get("height").or_else(|| rect_obj.get("h")).and_then(parse_json_number_lenient),
     ) {
         return convert_box_coords(x, y, w, h, true, canvas_width, canvas_height, explicit_pixels);
     }
     if let (Some(x1), Some(y1), Some(x2), Some(y2)) = (
-        rect_obj.get("x1").or_else(|| rect_obj.get("left")).and_then(Value::as_f64),
-        rect_obj.get("y1").or_else(|| rect_obj.get("top")).and_then(Value::as_f64),
-        rect_obj.get("x2").or_else(|| rect_obj.get("right")).and_then(Value::as_f64),
-        rect_obj.get("y2").or_else(|| rect_obj.get("bottom")).and_then(Value::as_f64),
+        rect_obj.get("x1").or_else(|| rect_obj.get("left")).and_then(parse_json_number_lenient),
+        rect_obj.get("y1").or_else(|| rect_obj.get("top")).and_then(parse_json_number_lenient),
+        rect_obj.get("x2").or_else(|| rect_obj.get("right")).and_then(parse_json_number_lenient),
+        rect_obj.get("y2").or_else(|| rect_obj.get("bottom")).and_then(parse_json_number_lenient),
     ) {
         return convert_box_coords(x1, y1, x2, y2, false, canvas_width, canvas_height, explicit_pixels);
     }
@@ -1203,8 +1377,29 @@ struct WebLayoutManifest {
     harness: &'static str,
     canvas: CanvasSizeJson,
     original_file: &'static str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    clean_background_file: Option<&'static str>,
+    psd_file: &'static str,
     recommended_board_color: String,
     elements: Vec<WebLayoutElementJson>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    texts: Vec<WebLayoutTextJson>,
+}
+
+#[derive(Serialize)]
+#[serde(rename_all = "camelCase")]
+struct WebLayoutTextJson {
+    id: String,
+    name: String,
+    parent: String,
+    text: String,
+    font_size_px: f64,
+    color_hex: String,
+    bold: bool,
+    align: String,
+    z_index: i32,
+    rect: PixelRect,
+    css: CssPlacementJson,
 }
 
 #[derive(Serialize)]
@@ -1381,6 +1576,24 @@ pub(super) fn build_web_layout_json(
     recommended_board_color: &str,
     elements: &[AlignedExtractedUiElement],
 ) -> Result<String> {
+    build_web_layout_json_with_psd(
+        canvas_width,
+        canvas_height,
+        recommended_board_color,
+        elements,
+        &[],
+        false,
+    )
+}
+
+pub(super) fn build_web_layout_json_with_psd(
+    canvas_width: u32,
+    canvas_height: u32,
+    recommended_board_color: &str,
+    elements: &[AlignedExtractedUiElement],
+    text_layers: &[ExtractedUiTextLayer],
+    has_clean_background: bool,
+) -> Result<String> {
     let cw = canvas_width.max(1) as f64;
     let ch = canvas_height.max(1) as f64;
     let rows = elements
@@ -1430,8 +1643,38 @@ pub(super) fn build_web_layout_json(
             }
         })
         .collect();
+    let text_rows = text_layers
+        .iter()
+        .map(|txt| {
+            let m = &txt.meta;
+            let left_pct = round4(m.bbox.x as f64 * 100.0 / cw);
+            let top_pct = round4(m.bbox.y as f64 * 100.0 / ch);
+            let width_pct = round4(m.bbox.width as f64 * 100.0 / cw);
+            let height_pct = round4(m.bbox.height as f64 * 100.0 / ch);
+            WebLayoutTextJson {
+                id: m.id.clone(),
+                name: m.name.clone(),
+                parent: m.parent.clone(),
+                text: m.text.clone(),
+                font_size_px: round2(m.font_size_px),
+                color_hex: m.color_hex.clone(),
+                bold: m.bold,
+                align: m.align.clone(),
+                z_index: m.z_index,
+                rect: m.bbox,
+                css: CssPlacementJson {
+                    position: "absolute",
+                    left: format!("{left_pct:.4}%"),
+                    top: format!("{top_pct:.4}%"),
+                    width: format!("{width_pct:.4}%"),
+                    height: format!("{height_pct:.4}%"),
+                    z_index: m.z_index,
+                },
+            }
+        })
+        .collect();
     let manifest = WebLayoutManifest {
-        schema_version: 2,
+        schema_version: 3,
         generator: "Elunvi Canvas UI Extractor",
         harness: "game-ui-skinning-harness",
         canvas: CanvasSizeJson {
@@ -1439,8 +1682,11 @@ pub(super) fn build_web_layout_json(
             height: canvas_height,
         },
         original_file: "original.png",
+        clean_background_file: has_clean_background.then_some("background_clean.png"),
+        psd_file: "ui_layers.psd",
         recommended_board_color: recommended_board_color.to_string(),
         elements: rows,
+        texts: text_rows,
     };
     Ok(serde_json::to_string_pretty(&manifest)?)
 }
@@ -1932,6 +2178,8 @@ pub(super) fn build_restore_html(layout_json: &str, engine_json: &str) -> String
     <div class="toolbar">
       <button id="mode-elements" class="active">紧裁切 + 坐标定位</button>
       <button id="mode-layers">同尺寸图层零坐标叠放</button>
+      <button id="toggle-clean-bg" class="active" style="display:none;">显示洁净背景</button>
+      <button id="toggle-texts" class="active" style="display:none;">显示文字图层</button>
       <button id="toggle-checker">切换浅色底验收</button>
       <label><input id="toggle-guides" type="checkbox" checked /> 定位框</label>
       <label>原图对比 <input id="orig-opacity" type="range" min="0" max="100" value="0" /></label>
@@ -1974,11 +2222,19 @@ pub(super) fn build_restore_html(layout_json: &str, engine_json: &str) -> String
     const kitExtrasTray = document.getElementById('kit-extras-tray');
 
     let mode = 'elements';
+    let showCleanBg = !!layout.cleanBackgroundFile;
+    let showTexts = Array.isArray(layout.texts) && layout.texts.length > 0;
     let selectedId = layout.elements[0]?.id || null;
     const visibility = Object.fromEntries(layout.elements.map(e => [e.id, true]));
 
-    info.textContent = `${{layout.canvas.width}} × ${{layout.canvas.height}} px · ${{layout.elements.length}} Slots`;
-    harnessMeta.textContent = `推荐生产板底色: ${{layout.recommendedBoardColor}} · 深/浅底验收透明边缘`;
+    const cleanBgBtn = document.getElementById('toggle-clean-bg');
+    if (layout.cleanBackgroundFile) cleanBgBtn.style.display = '';
+    const textsBtn = document.getElementById('toggle-texts');
+    if (showTexts) textsBtn.style.display = '';
+
+    const textCount = Array.isArray(layout.texts) ? layout.texts.length : 0;
+    info.textContent = `${{layout.canvas.width}} × ${{layout.canvas.height}} px · ${{layout.elements.length}} 图形 · ${{textCount}} 文字 · PSD`;
+    harnessMeta.textContent = `分层 PSD: ${{layout.psdFile || 'ui_layers.psd'}} · 推荐板底色: ${{layout.recommendedBoardColor}}`;
 
     function fitStage() {{
       const maxW = Math.max(200, viewport.clientWidth - 48);
@@ -1990,10 +2246,19 @@ pub(super) fn build_restore_html(layout_json: &str, engine_json: &str) -> String
 
     function renderStage() {{
       root.innerHTML = '';
+      if (layout.cleanBackgroundFile && showCleanBg) {{
+        const bg = document.createElement('img');
+        bg.className = 'original-ref';
+        bg.src = layout.cleanBackgroundFile;
+        bg.style.opacity = '1';
+        bg.style.zIndex = '0';
+        root.appendChild(bg);
+      }}
       const orig = document.createElement('img');
       orig.className = 'original-ref';
       orig.src = layout.originalFile;
       orig.style.opacity = (document.getElementById('orig-opacity').value / 100).toString();
+      orig.style.zIndex = '9999';
       root.appendChild(orig);
 
       const extras = [];
@@ -2025,6 +2290,30 @@ pub(super) fn build_restore_html(layout_json: &str, engine_json: &str) -> String
           root.appendChild(box);
         }}
       }});
+
+      if (showTexts && Array.isArray(layout.texts)) {{
+        const scale = root.clientWidth / Math.max(1, layout.canvas.width);
+        layout.texts.forEach((t) => {{
+          const tb = document.createElement('div');
+          tb.className = 'ui-el';
+          tb.contentEditable = 'true';
+          tb.style.left = t.css.left;
+          tb.style.top = t.css.top;
+          tb.style.width = t.css.width;
+          tb.style.height = t.css.height;
+          tb.style.zIndex = Math.max(500, t.zIndex || 500);
+          tb.style.color = t.colorHex || '#ffffff';
+          tb.style.fontWeight = t.bold ? '700' : '400';
+          tb.style.fontSize = `${{Math.max(10, Math.round((t.fontSizePx || 16) * scale))}}px`;
+          tb.style.lineHeight = '1.15';
+          tb.style.textAlign = t.align || 'left';
+          tb.style.textShadow = '0 1px 3px rgba(0,0,0,0.75)';
+          tb.style.whiteSpace = 'nowrap';
+          tb.title = `可编辑文字图层：${{t.name}}（点击可直接修改预览）`;
+          tb.textContent = t.text;
+          root.appendChild(tb);
+        }});
+      }}
 
       kitExtrasTray.innerHTML = '';
       if (extras.length > 0) {{
@@ -2137,6 +2426,16 @@ position: (${{cEl.position.x}}, ${{cEl.position.y}}), contentSize: (${{cEl.conte
       document.getElementById('mode-elements').classList.remove('active');
       renderStage();
     }};
+    document.getElementById('toggle-clean-bg').onclick = (e) => {{
+      showCleanBg = !showCleanBg;
+      e.target.classList.toggle('active', showCleanBg);
+      renderStage();
+    }};
+    document.getElementById('toggle-texts').onclick = (e) => {{
+      showTexts = !showTexts;
+      e.target.classList.toggle('active', showTexts);
+      renderStage();
+    }};
     document.getElementById('toggle-checker').onclick = (e) => {{
       viewport.classList.toggle('light-checker');
       e.target.classList.toggle('active');
@@ -2164,6 +2463,7 @@ position: (${{cEl.position.x}}, ${{cEl.position.y}}), contentSize: (${{cEl.conte
     )
 }
 
+#[allow(clippy::too_many_arguments)]
 pub(super) fn write_ui_restoration_bundle(
     output_dir: &Path,
     original_rgba: &image::RgbaImage,
@@ -2172,6 +2472,7 @@ pub(super) fn write_ui_restoration_bundle(
     canvas_height: u32,
     elements: &[AlignedExtractedUiElement],
     stage_b_board: Option<&StageBBoardArtifacts<'_>>,
+    layered_psd: Option<&LayeredPsdBundleInput<'_>>,
 ) -> Result<UiRestorationBundleReport> {
     let elements_dir = output_dir.join("elements");
     let layers_dir = output_dir.join("layers");
@@ -2303,8 +2604,45 @@ pub(super) fn write_ui_restoration_bundle(
         serde_json::to_string_pretty(&quality_report)?.as_bytes(),
     )?;
 
-    let layout_json =
-        build_web_layout_json(canvas_width, canvas_height, &board_rec.recommended, elements)?;
+    let clean_background_path = if let Some(clean_png) = layered_psd.and_then(|p| p.clean_background_png) {
+        let p = output_dir.join("background_clean.png");
+        atomic_write_file(&p, clean_png)?;
+        Some(p)
+    } else {
+        None
+    };
+
+    let text_layers: &[ExtractedUiTextLayer] = layered_psd.map(|p| p.text_layers).unwrap_or(&[]);
+    let (psd_bytes_owned, group_count) = if let Some(existing_psd) = layered_psd.and_then(|p| p.psd_bytes) {
+        (existing_psd.to_vec(), layered_psd.map(|p| p.group_count).unwrap_or(0))
+    } else {
+        let bg_ref = layered_psd
+            .and_then(|p| p.clean_background_rgba)
+            .unwrap_or(original_rgba);
+        let bg_name = layered_psd
+            .map(|p| p.background_layer_name)
+            .filter(|s| !s.is_empty())
+            .unwrap_or("场景背景");
+        build_layered_ui_psd(
+            canvas_width,
+            canvas_height,
+            bg_ref,
+            bg_name,
+            elements,
+            text_layers,
+        )?
+    };
+    let psd_path = output_dir.join("ui_layers.psd");
+    atomic_write_file(&psd_path, &psd_bytes_owned)?;
+
+    let layout_json = build_web_layout_json_with_psd(
+        canvas_width,
+        canvas_height,
+        &board_rec.recommended,
+        elements,
+        text_layers,
+        clean_background_path.is_some(),
+    )?;
     let engine_json = build_engine_layout_json(canvas_width, canvas_height, elements)?;
     let restore_html = build_restore_html(&layout_json, &engine_json);
 
@@ -2318,10 +2656,18 @@ pub(super) fn write_ui_restoration_bundle(
 
     let root_index = json!({
         "harness": "game-ui-skinning-harness",
+        "layeredPsd": "ui_layers.psd",
+        "cleanBackground": clean_background_path.as_ref().map(|_| "background_clean.png"),
         "restorePreviewHtml": "restore.html",
         "webLayoutManifest": "ui-layout.json",
         "engineLayoutManifest": "engine-layout.json",
         "productionBoard": production_board_index,
+        "layeredPsdSummary": {
+            "groupCount": group_count,
+            "graphicLayerCount": elements.len(),
+            "editableTextLayerCount": text_layers.len(),
+            "hasCleanBackground": clean_background_path.is_some(),
+        },
         "contracts": {
             "semantic": "contracts/semantic-contract.json",
             "layout": "contracts/layout-contract.json",
@@ -2344,12 +2690,16 @@ pub(super) fn write_ui_restoration_bundle(
     Ok(UiRestorationBundleReport {
         bundle_dir: output_dir.to_path_buf(),
         element_count: elements.len(),
+        text_count: text_layers.len(),
+        group_count,
         ai_cutout_count,
         chroma_key_count,
         fallback_count,
         slice_count,
         contract_passed: slot_validation.passed,
         recommended_board_color: board_rec.recommended,
+        psd_path,
+        clean_background_path,
         html_path,
         layout_json_path,
         engine_json_path,
@@ -2670,12 +3020,14 @@ mod ui_layout_extraction_tests {
             600,
             &[aligned],
             None,
+            None,
         )
         .expect("write bundle");
 
         assert_eq!(report.element_count, 1);
         assert_eq!(report.slice_count, 1);
         assert!(report.contract_passed);
+        assert!(report.psd_path.is_file());
         assert!(report.layout_json_path.is_file());
         assert!(report.engine_json_path.is_file());
         assert!(report.html_path.is_file());
@@ -2851,5 +3203,29 @@ mod ui_layout_extraction_tests {
         assert_eq!(aligned.cutout_mode, "chroma_key_despill");
         assert!(!aligned.element_png.is_empty());
         assert!(!aligned.layer_png.is_empty());
+    }
+
+    #[test]
+    fn salvages_truncated_and_dirty_json_and_builds_empty_slot_stage_b_prompt() {
+        // 1) Truncated JSON cut off mid-element (missing closing `]}`) with prose prefix `[1]`
+        let truncated = r#"
+[1] 分析结果如下：
+```json
+{
+  "elements": [
+    {"id": "player_frame", "name": "星穹旅者头像", "type": "frame", "bbox": [10, 10, 260, 140],},
+    {"id": "btn_start", "name": "开始冒险", "type": "button", "box_2d": [780, 770, 960, 980]},
+    {"id": "cut_off", "name": "截断项", "bbox": [100, 200
+"#;
+        let parsed = parse_ui_layout_analysis(truncated, 1920, 1080).expect("should salvage partial JSON");
+        assert_eq!(parsed.len(), 2);
+        assert_eq!(parsed[0].id, "player_frame");
+        assert_eq!(parsed[1].id, "btn_start");
+        assert!(parsed[1].bbox.x > 1300 && parsed[1].bbox.y > 800);
+
+        // 2) Stage-B prompt remains clean and valid even with zero Step-1 slots
+        let empty_prompt = build_stage_b_production_board_prompt(&[], "#00FF00", "", false);
+        assert!(empty_prompt.contains("#00FF00"));
+        assert!(!empty_prompt.contains("参考图必须覆盖的组件：。"));
     }
 }

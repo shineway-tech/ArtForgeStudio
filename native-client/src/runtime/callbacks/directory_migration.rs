@@ -361,7 +361,6 @@ pub(super) fn sync_account_migrated_file_locations(app: &AppWindow, context: &Ap
     {
         let mut store = context.store.borrow_mut();
         config.remap_store(&mut store);
-        seed_inspiration(&mut store);
     }
     context
         .canvas_history
@@ -430,7 +429,6 @@ pub(super) fn sync_account_migrated_file_locations(app: &AppWindow, context: &Ap
     clear_preview_memory_cache();
     push_assets(app, &store);
     push_generations(app, &store);
-    push_inspiration(app, &store);
     push_references(app, &store);
     push_custom_prompts(app, &store);
     push_canvas_notes(app, &store);

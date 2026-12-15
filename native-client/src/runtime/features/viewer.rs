@@ -4,7 +4,6 @@ use std::sync::atomic::AtomicBool;
 pub(super) fn viewer_item<'a>(store: &'a Store, id: &str, source: &str) -> Option<&'a AssetData> {
     match source {
         "asset" => store.assets.iter().find(|item| item.id == id),
-        "inspiration" => store.inspiration.iter().find(|item| item.id == id),
         _ => store.generations.iter().find(|item| item.id == id),
     }
 }
@@ -169,7 +168,6 @@ pub(super) fn download_asset(app: &AppWindow, store: &Rc<RefCell<Store>>, id: St
             .generations
             .iter()
             .chain(store_ref.assets.iter())
-            .chain(store_ref.inspiration.iter())
             .find(|item| item.id == id)
             .cloned()
     };

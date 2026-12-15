@@ -626,7 +626,6 @@ struct GalleryVirtualSlot {
 struct GalleryVirtualState {
     assets: GalleryVirtualSlot,
     generations: GalleryVirtualSlot,
-    inspiration: GalleryVirtualSlot,
 }
 
 impl GalleryVirtualState {
@@ -634,7 +633,6 @@ impl GalleryVirtualState {
         match collection {
             PreviewCollection::Assets => &mut self.assets,
             PreviewCollection::Generations => &mut self.generations,
-            PreviewCollection::Inspiration => &mut self.inspiration,
         }
     }
 }
@@ -704,32 +702,6 @@ mod core_owned_viewer_projection_tests {
         assert_eq!(app.global::<AppState>().get_viewer_image().size().height,120);
         assert!(ACTIVATION_PREVIEW_WORKERS.with(|workers|workers.borrow().is_empty()),"success follows actual join");
     }
-    #[test]
-    fn core_inspiration_preview_reads_bundled_image_and_rejects_foreign_path() {
-        let (f, app) = setup();
-        seed_inspiration(&mut f.context.store.borrow_mut());
-        for (category, expected) in [("all", 38), ("scene", 7), ("character", 9), ("ui", 20), ("effect", 2)] {
-            assert_eq!(gallery_filtered_indices(&f.context.store.borrow(), PreviewCollection::Inspiration, category).len(), expected);
-        }
-        let state = app.global::<AppState>();
-        state.set_page("inspiration".into());
-        let prepared = prepare_viewer_projection(&app, &f.context.store.borrow(), "inspiration-25", "inspiration").unwrap();
-        let effects = f.context.apply_user_completion(f.persistence.lease(), || prepared.publish_metadata(&app)).unwrap();
-        start_viewer_preview_effects(&app, f.context.clone(), f.persistence.clone(), effects);
-        pump(|| state.get_viewer_image().size().width > 0);
-        assert_eq!(state.get_viewer_image().size().width, 640);
-        assert_eq!(state.get_viewer_title(), "莲华灯");
-
-        let foreign = f.context.store.borrow().assets[0].source_path.clone();
-        f.context.store.borrow_mut().inspiration[24].source_path = foreign;
-        let prepared = prepare_viewer_projection(&app, &f.context.store.borrow(), "inspiration-25", "inspiration").unwrap();
-        let effects = f.context.apply_user_completion(f.persistence.lease(), || prepared.publish_metadata(&app)).unwrap();
-        start_viewer_preview_effects(&app, f.context.clone(), f.persistence.clone(), effects);
-        join_without_publishing(&f);
-        i_slint_backend_testing::mock_elapsed_time(Duration::from_millis(100));
-        assert_eq!(state.get_viewer_image().size().width, 0);
-    }
-
     #[test]
     fn core_viewer_preview_closed_presentation_rejects_already_prepared_original_pixels() {
         let(f,app)=setup();let effects=publish(&f,&app);
@@ -975,11 +947,11 @@ impl ViewerPreviewTarget {
     }
 }
 pub(super) fn prepare_viewer_projection(app:&AppWindow,store:&Store,id:&str,source:&str)->Option<PreparedViewerProjection> {
-    if !matches!(source,"asset"|"generation"|"inspiration"){return None;}
+    if !matches!(source,"asset"|"generation"){return None;}
     let item=viewer_item(store,id,source)?;
     let binding=store.private_persistence.clone()?;
     let state=app.global::<AppState>();
-    let placeholders=match source {"asset"=>state.get_assets(),"inspiration"=>state.get_inspiration(),_=>state.get_generations()};
+    let placeholders=match source {"asset"=>state.get_assets(),_=>state.get_generations()};
     let image=placeholders.iter().find(|row|row.id.as_str()==id && row.source_path.as_str()==item.source_path)
         .map(|row|row.image).unwrap_or_default();
     let prompt=readable_deep_prompt(&item.prompt,&store.deep_prompt_bindings);
@@ -1019,17 +991,12 @@ pub(super) fn start_viewer_preview_effects(app:&AppWindow,context:AppContext,per
         || ACTIVATION_PREVIEW_CLOSING.with(Cell::get) || ACTIVATION_PREVIEW_FAILURE.with(Cell::get){return;}
     let Ok(activity)=persistence.begin_activity()else{return;};
     let captured=persistence.clone();let path=target.path.clone();
-    let inspiration_id = (target.source == "inspiration").then(|| target.id.clone());
     let cancel=Arc::new(std::sync::atomic::AtomicBool::new(false));let worker_cancel=cancel.clone();
     let(sender,receiver)=mpsc::channel();
     let worker=std::thread::Builder::new().name("owned-viewer-preview".into()).spawn(move||{
         if worker_cancel.load(Ordering::Acquire) || activity.is_quiescing()
             || VIEWER_PREVIEW_EPOCH.load(Ordering::Acquire)!=epoch{return;}
-        let result = if let Some(id) = inspiration_id {
-            prepare_inspiration_preview(&id, Path::new(&path))
-        } else {
-            prepare_owned_preview(&captured, Path::new(&path), PreviewPurpose::Viewer)
-        };
+        let result = prepare_owned_preview(&captured, Path::new(&path), PreviewPurpose::Viewer);
         if !worker_cancel.load(Ordering::Acquire) && !activity.is_quiescing()
             && VIEWER_PREVIEW_EPOCH.load(Ordering::Acquire)==epoch && captured.is_current() {
             let _=sender.send(result);
@@ -1071,7 +1038,6 @@ pub(super) fn prepare_category_reference_projection(app:&AppWindow,store:&Store,
 pub(super) fn open_viewer(app: &AppWindow, store: &Store, id: &str, source: &str) {
     let item = match source {
         "asset" => store.assets.iter().find(|a| a.id == id),
-        "inspiration" => store.inspiration.iter().find(|a| a.id == id),
         _ => store.generations.iter().find(|a| a.id == id),
     };
     let Some(item) = item else {
@@ -1115,7 +1081,6 @@ pub(super) fn open_viewer(app: &AppWindow, store: &Store, id: &str, source: &str
 fn viewer_placeholder_image(state: &AppState, id: &str, source: &str) -> Image {
     let items = match source {
         "asset" => state.get_assets(),
-        "inspiration" => state.get_inspiration(),
         _ => state.get_generations(),
     };
     items
@@ -1265,18 +1230,6 @@ pub(super) fn viewer_ids(app: &AppWindow, store: &Store, source: &str) -> Vec<St
                 .map(|item| item.id.clone())
                 .collect()
         }
-        "inspiration" => store
-            .inspiration
-            .iter()
-            .filter(|item| {
-                include_gallery_item(
-                    item,
-                    "all",
-                    state.get_inspiration_category_filter().as_str(),
-                )
-            })
-            .map(|item| item.id.clone())
-            .collect(),
         _ => {
             let category = resolve_category(&state.get_asset_type().to_string(), "");
             store
@@ -1317,9 +1270,6 @@ pub(super) fn navigate_to_with_store(app: &AppWindow, store: &Store, page: &str)
         push_generations(app, store);
         push_conversations(app, store);
         push_references(app, store);
-    }
-    if page == "inspiration" && app.global::<AppState>().get_logged_in() {
-        push_inspiration(app, store);
     }
     if page == "canvas" {
         push_canvas_notes(app, store);
@@ -1542,20 +1492,6 @@ fn release_inactive_page_images(state: &AppState, target_page: &str) {
         state.set_conversations(ModelRc::new(VecModel::<ConversationItem>::default()));
         state.set_references(ModelRc::new(VecModel::<ReferenceItem>::default()));
     }
-    if target_page != "inspiration" {
-        cancel_gallery_previews(PreviewCollection::Inspiration);
-        invalidate_virtual_gallery(PreviewCollection::Inspiration);
-        state.set_inspiration_visible_limit(GALLERY_PAGE_SIZE);
-        state.set_inspiration(ModelRc::new(VecModel::<AssetItem>::default()));
-        state.set_inspiration_layout_items(ModelRc::new(VecModel::default()));
-        state.set_inspiration_layout_headers(ModelRc::new(VecModel::default()));
-        state.set_inspiration_layout_height(1.0);
-        state.set_inspiration_col_0(ModelRc::new(VecModel::<AssetItem>::default()));
-        state.set_inspiration_col_1(ModelRc::new(VecModel::<AssetItem>::default()));
-        state.set_inspiration_col_2(ModelRc::new(VecModel::<AssetItem>::default()));
-        state.set_inspiration_col_3(ModelRc::new(VecModel::<AssetItem>::default()));
-        state.set_inspiration_col_4(ModelRc::new(VecModel::<AssetItem>::default()));
-    }
     if target_page != "canvas" {
         CANVAS_PREVIEW_EPOCH.fetch_add(1, Ordering::AcqRel);
         state.set_canvas_notes(ModelRc::new(VecModel::<CanvasNote>::default()));
@@ -1755,7 +1691,6 @@ pub(super) fn push_all(app: &AppWindow, store: &Store) {
             push_references(app, store);
         }
         "assets" => push_assets(app, store),
-        "inspiration" => push_inspiration(app, store),
         "canvas" => {
             push_canvas_notes(app, store);
             push_canvas_references(app, store);
@@ -2378,7 +2313,6 @@ fn gallery_collection_items(store: &Store, collection: PreviewCollection) -> &[A
     match collection {
         PreviewCollection::Assets => &store.assets,
         PreviewCollection::Generations => &store.generations,
-        PreviewCollection::Inspiration => &store.inspiration,
     }
 }
 
@@ -2388,7 +2322,6 @@ fn gallery_filter_category(state: &AppState, collection: PreviewCollection) -> S
         PreviewCollection::Generations => {
             resolve_category(&state.get_asset_type().to_string(), "")
         }
-        PreviewCollection::Inspiration => state.get_inspiration_category_filter().to_string(),
     }
 }
 
@@ -2403,9 +2336,7 @@ fn gallery_filtered_indices(
         .filter_map(|(index, item)| {
             let included = match collection {
                 PreviewCollection::Generations => item.category == category,
-                PreviewCollection::Assets | PreviewCollection::Inspiration => {
-                    include_gallery_item(item, "all", category)
-                }
+                PreviewCollection::Assets => include_gallery_item(item, "all", category),
             };
             included.then_some(index)
         })
@@ -2428,9 +2359,6 @@ fn refresh_virtual_gallery(app: &AppWindow, store: &Store, collection: PreviewCo
                 PreviewCollection::Assets => state.get_asset_gallery_layout().to_string(),
                 PreviewCollection::Generations => {
                     state.get_generation_gallery_layout().to_string()
-                }
-                PreviewCollection::Inspiration => {
-                    state.get_inspiration_gallery_layout().to_string()
                 }
             }
         } else {
@@ -2461,7 +2389,6 @@ pub(super) fn update_gallery_viewport(
     let collection = match source {
         "asset" => PreviewCollection::Assets,
         "generation" => PreviewCollection::Generations,
-        "inspiration" => PreviewCollection::Inspiration,
         _ => return,
     };
     let viewport = GalleryViewportState {
@@ -2556,7 +2483,6 @@ fn update_virtual_gallery(
     let existing_previews = match collection {
         PreviewCollection::Assets => gallery_preview_images(&state.get_assets()),
         PreviewCollection::Generations => gallery_preview_images(&state.get_generations()),
-        PreviewCollection::Inspiration => gallery_preview_images(&state.get_inspiration()),
     };
     let source_items = gallery_collection_items(store, collection);
     let mut visible_assets = Vec::with_capacity(layout_rows.len());
@@ -2619,12 +2545,6 @@ fn update_virtual_gallery(
             state.set_generation_layout_loaders(ModelRc::new(VecModel::from(loaders)));
             state.set_generation_layout_height(content_height);
             state.set_generation_groups(ModelRc::new(VecModel::default()));
-        }
-        PreviewCollection::Inspiration => {
-            state.set_inspiration(item_model);
-            state.set_inspiration_layout_items(placement_model);
-            state.set_inspiration_layout_headers(header_model);
-            state.set_inspiration_layout_height(content_height);
         }
     }
     schedule_gallery_previews(app, &preview_items, collection, &existing_previews);
@@ -2724,63 +2644,48 @@ fn build_gallery_layout(
     let mut headers = Vec::new();
     let mut loaders = Vec::new();
 
-    if collection == PreviewCollection::Inspiration {
-        layout_gallery_section(
+    let mut groups: Vec<(String, Vec<usize>, i32)> = Vec::new();
+    for source_index in filtered {
+        let Some(item) = source_items.get(*source_index) else {
+            continue;
+        };
+        let title = time_group_label(&item.time, &key.language);
+        if groups.last().map(|group| group.0.as_str()) != Some(title.as_str()) {
+            groups.push((title.clone(), Vec::new(), 0));
+        }
+        if let Some(group) = groups.last_mut() {
+            group.1.push(*source_index);
+        }
+    }
+    if collection == PreviewCollection::Generations && key.loading_count > 0 {
+        let today = if key.language == "en" { "Today" } else { "今天" };
+        if groups.first().is_some_and(|group| group.0 == today) {
+            groups[0].2 = key.loading_count;
+        } else {
+            groups.insert(0, (today.to_string(), Vec::new(), key.loading_count));
+        }
+    }
+
+    let mut cursor_y = 0.0_f32;
+    for (title, indices, loading_count) in groups {
+        if indices.is_empty() && loading_count == 0 {
+            continue;
+        }
+        headers.push(GalleryHeaderRow { title, y: cursor_y });
+        let grid_y = cursor_y + 40.0;
+        let section_height = layout_gallery_section(
             source_items,
-            filtered,
+            &indices,
             &mut rows,
             &mut loaders,
-            0,
-            0.0,
+            loading_count,
+            grid_y,
             width,
             requested_card_width,
             waterfall,
             collection,
         );
-    } else {
-        let mut groups: Vec<(String, Vec<usize>, i32)> = Vec::new();
-        for source_index in filtered {
-            let Some(item) = source_items.get(*source_index) else {
-                continue;
-            };
-            let title = time_group_label(&item.time, &key.language);
-            if groups.last().map(|group| group.0.as_str()) != Some(title.as_str()) {
-                groups.push((title.clone(), Vec::new(), 0));
-            }
-            if let Some(group) = groups.last_mut() {
-                group.1.push(*source_index);
-            }
-        }
-        if collection == PreviewCollection::Generations && key.loading_count > 0 {
-            let today = if key.language == "en" { "Today" } else { "今天" };
-            if groups.first().is_some_and(|group| group.0 == today) {
-                groups[0].2 = key.loading_count;
-            } else {
-                groups.insert(0, (today.to_string(), Vec::new(), key.loading_count));
-            }
-        }
-
-        let mut cursor_y = 0.0_f32;
-        for (title, indices, loading_count) in groups {
-            if indices.is_empty() && loading_count == 0 {
-                continue;
-            }
-            headers.push(GalleryHeaderRow { title, y: cursor_y });
-            let grid_y = cursor_y + 40.0;
-            let section_height = layout_gallery_section(
-                source_items,
-                &indices,
-                &mut rows,
-                &mut loaders,
-                loading_count,
-                grid_y,
-                width,
-                requested_card_width,
-                waterfall,
-                collection,
-            );
-            cursor_y = section_height + 26.0;
-        }
+        cursor_y = section_height + 26.0;
     }
 
     let mut rows_by_y = (0..rows.len()).collect::<Vec<_>>();
@@ -2796,11 +2701,7 @@ fn build_gallery_layout(
         .chain(loaders.iter().map(|row| row.y + row.height))
         .chain(headers.iter().map(|header| header.y + 32.0))
         .fold(1.0_f32, f32::max)
-        + if collection == PreviewCollection::Inspiration {
-            0.0
-        } else {
-            26.0
-        };
+        + 26.0;
     let max_row_height = rows
         .iter()
         .map(|row| row.height)
@@ -2853,8 +2754,6 @@ fn layout_gallery_section(
     };
     let minimum_width = if collection == PreviewCollection::Generations {
         91.0
-    } else if collection == PreviewCollection::Inspiration {
-        118.0
     } else {
         118.0
     };
@@ -3261,20 +3160,6 @@ pub(super) fn dismiss_gallery_new_badge(app: &AppWindow, asset_id: &str) {
     }
 }
 
-pub(super) fn push_inspiration(app: &AppWindow, store: &Store) {
-    let state = app.global::<AppState>();
-    let category = state.get_inspiration_category_filter().to_string();
-    let count = store
-        .inspiration
-        .iter()
-        .filter(|item| include_gallery_item(item, "all", &category))
-        .count();
-    state.set_inspiration_has_more(false);
-    state.set_inspiration_visible_limit(count.min(i32::MAX as usize) as i32);
-    invalidate_virtual_gallery(PreviewCollection::Inspiration);
-    refresh_virtual_gallery(app, store, PreviewCollection::Inspiration);
-}
-
 pub(super) fn reset_asset_gallery_page(app: &AppWindow) {
     cancel_gallery_previews(PreviewCollection::Assets);
     invalidate_virtual_gallery(PreviewCollection::Assets);
@@ -3287,13 +3172,6 @@ pub(super) fn reset_generation_gallery_page(app: &AppWindow) {
     invalidate_virtual_gallery(PreviewCollection::Generations);
     app.global::<AppState>()
         .set_generation_visible_limit(GALLERY_PAGE_SIZE);
-}
-
-pub(super) fn reset_inspiration_gallery_page(app: &AppWindow) {
-    cancel_gallery_previews(PreviewCollection::Inspiration);
-    invalidate_virtual_gallery(PreviewCollection::Inspiration);
-    app.global::<AppState>()
-        .set_inspiration_visible_limit(GALLERY_PAGE_SIZE);
 }
 
 pub(super) fn load_more_asset_gallery(app: &AppWindow, store: &Store) {
@@ -3350,34 +3228,6 @@ pub(super) fn load_more_generation_gallery(app: &AppWindow, store: &Store) {
             state.set_generation_has_more(has_more);
         },
         || push_generations(app, store),
-    );
-}
-
-pub(super) fn load_more_inspiration_gallery(app: &AppWindow, store: &Store) {
-    let state = app.global::<AppState>();
-    if !state.get_inspiration_has_more() {
-        return;
-    }
-    let kind = "all".to_string();
-    let category = state.get_inspiration_category_filter().to_string();
-    let filtered = store
-        .inspiration
-        .iter()
-        .filter(|item| include_gallery_item(item, &kind, &category))
-        .collect::<Vec<_>>();
-    let flat = state.get_inspiration();
-    append_gallery_page(
-        app,
-        &filtered,
-        &flat,
-        None,
-        state.get_language().as_str(),
-        PreviewCollection::Inspiration,
-        |visible, has_more| {
-            state.set_inspiration_visible_limit(visible);
-            state.set_inspiration_has_more(has_more);
-        },
-        || push_inspiration(app, store),
     );
 }
 
@@ -3647,24 +3497,6 @@ mod gallery_paging_tests {
         assert_eq!(flat.row_count(), 2);
         assert_eq!(groups.row_count(), 1);
         assert_eq!(groups.row_data(0).expect("group").items.row_count(), 2);
-    }
-
-    #[test]
-    fn incremental_inspiration_append_updates_only_the_flat_model() {
-        let first = asset("first", "官方示例");
-        let second = asset("second", "官方示例");
-        let existing = [&first];
-        let flat = ModelRc::new(VecModel::from(vec![to_asset_view_metadata(&first)]));
-
-        assert!(try_append_gallery_models(
-            &flat,
-            None,
-            &existing,
-            &[&second],
-            "zh",
-        ));
-        assert_eq!(flat.row_count(), 2);
-        assert_eq!(flat.row_data(1).expect("second row").id.as_str(), "second");
     }
 
     #[test]
@@ -4199,7 +4031,6 @@ fn gallery_preview_positions(
     let flat = match collection {
         PreviewCollection::Assets => state.get_assets(),
         PreviewCollection::Generations => state.get_generations(),
-        PreviewCollection::Inspiration => state.get_inspiration(),
     };
     let mut positions = BTreeMap::new();
     for row in 0..flat.row_count() {
@@ -4214,7 +4045,6 @@ fn gallery_preview_positions(
     let groups = match collection {
         PreviewCollection::Assets => Some(state.get_asset_groups()),
         PreviewCollection::Generations => Some(state.get_generation_groups()),
-        PreviewCollection::Inspiration => None,
     };
     if let Some(groups) = groups {
         for group_row in 0..groups.row_count() {
@@ -4292,23 +4122,6 @@ pub(super) fn apply_gallery_preview(app: &AppWindow, target: &PreviewTarget, ima
             if !update_asset_preview_group_at(&groups, target, &image) {
                 update_asset_preview_groups(
                     &groups,
-                    &target.asset_id,
-                    &target.source_path,
-                    &image,
-                );
-            }
-        }
-        PreviewCollection::Inspiration => {
-            let items = state.get_inspiration();
-            if !update_asset_preview_row_at(
-                &items,
-                target.flat_row,
-                &target.asset_id,
-                &target.source_path,
-                &image,
-            ) {
-                update_asset_preview_rows(
-                    &items,
                     &target.asset_id,
                     &target.source_path,
                     &image,

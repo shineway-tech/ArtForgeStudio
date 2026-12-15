@@ -136,7 +136,6 @@ impl DirectoryLocations {
             .assets
             .iter_mut()
             .chain(&mut store.generations)
-            .chain(&mut store.inspiration)
         {
             self.remap(&mut asset.source_path);
             self.remap_paths(&mut asset.reference_paths);

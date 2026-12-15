@@ -159,10 +159,16 @@ fn bottom_account_controls_keep_routes_and_menu_fits_collapsed_and_expanded_side
         } else {
             assert_eq!(
                 feature_badges.len(),
-                1,
-                "expanded sidebar must display the AI creation NEW badge"
+                2,
+                "expanded sidebar must display the AI creation and Spine Studio NEW badges"
             );
-            let badge = &feature_badges[0];
+            let badge = feature_badges
+                .iter()
+                .find(|item| {
+                    let p = item.absolute_position();
+                    p.y >= ai_pos.y && p.y < ai_pos.y + ai_size.height
+                })
+                .expect("AI creation NEW badge must exist");
             let bp = badge.absolute_position();
             let bs = badge.size();
             assert!(bs.width >= 34.0 && bs.height >= 18.0);
@@ -280,6 +286,8 @@ fn bottom_account_controls_keep_routes_and_menu_fits_collapsed_and_expanded_side
     state.set_logged_in(false);
     app.global::<FeatureBadges>()
         .invoke_mark_seen("ui-extraction".into());
+    app.global::<FeatureBadges>()
+        .invoke_mark_seen("spine-workbench".into());
     for collapsed in [false, true] {
         state.set_sidebar_collapsed(collapsed);
         i_slint_backend_testing::mock_elapsed_time(std::time::Duration::from_millis(200));

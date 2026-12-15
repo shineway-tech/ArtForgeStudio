@@ -41,6 +41,42 @@ pub(crate) fn set_external_image_drop_wakeup(wakeup: impl Fn() + Send + Sync + '
     }
 }
 
+/// Reads file paths copied into the system clipboard (e.g. Ctrl+C on image files in
+/// Windows Explorer `CF_HDROP` or Cmd+C in macOS Finder `NSFilenamesPboardType`).
+pub(crate) fn read_clipboard_file_paths() -> Vec<PathBuf> {
+    #[cfg(windows)]
+    {
+        windows_drop_target::read_clipboard_hdrop_paths()
+    }
+    #[cfg(target_os = "macos")]
+    {
+        macos_clipboard_file_paths()
+    }
+    #[cfg(not(any(windows, target_os = "macos")))]
+    {
+        Vec::new()
+    }
+}
+
+#[cfg(target_os = "macos")]
+#[allow(deprecated)]
+fn macos_clipboard_file_paths() -> Vec<PathBuf> {
+    use objc2::rc::Retained;
+    use objc2_app_kit::{NSFilenamesPboardType, NSPasteboard};
+    use objc2_foundation::{NSArray, NSString};
+
+    let pasteboard = NSPasteboard::generalPasteboard();
+    let Some(filenames) = pasteboard.propertyListForType(unsafe { NSFilenamesPboardType }) else {
+        return Vec::new();
+    };
+    // SAFETY: NSFilenamesPboardType's property list is an NSArray<NSString>.
+    let filenames: Retained<NSArray<NSString>> = unsafe { Retained::cast_unchecked(filenames) };
+    (0..filenames.count())
+        .map(|index| PathBuf::from(filenames.objectAtIndex(index).to_string()))
+        .filter(|candidate| candidate.is_file())
+        .collect()
+}
+
 fn queue_external_image_drop(drop: ExternalImageDrop) {
     if let Ok(mut drops) = external_image_drops().lock() {
         drops.push(drop);
@@ -419,7 +455,9 @@ mod windows_drop_target {
             Graphics::Gdi::ScreenToClient,
             System::{
                 Com::{IDataObject, DVASPECT_CONTENT, FORMATETC, TYMED_HGLOBAL},
-                DataExchange::RegisterClipboardFormatW,
+                DataExchange::{
+                    CloseClipboard, GetClipboardData, OpenClipboard, RegisterClipboardFormatW,
+                },
                 Memory::{GlobalLock, GlobalSize, GlobalUnlock},
                 Ole::{
                     IDropTarget, IDropTarget_Impl, RegisterDragDrop, ReleaseStgMedium,
@@ -435,6 +473,37 @@ mod windows_drop_target {
     thread_local! {
         static DROP_TARGET: RefCell<Option<IDropTarget>> = const { RefCell::new(None) };
         static OLE_INITIALIZED: Cell<bool> = const { Cell::new(false) };
+    }
+
+    pub(super) fn read_clipboard_hdrop_paths() -> Vec<PathBuf> {
+        let opened = unsafe { OpenClipboard(None) }.is_ok();
+        if !opened {
+            return Vec::new();
+        }
+        let mut paths = Vec::new();
+        if let Ok(handle) = unsafe { GetClipboardData(CF_HDROP.0 as u32) } {
+            if !handle.0.is_null() {
+                let hdrop = HDROP(handle.0);
+                let item_count = unsafe { DragQueryFileW(hdrop, 0xFFFF_FFFF, None) };
+                for index in 0..item_count.min(32) {
+                    let character_count =
+                        unsafe { DragQueryFileW(hdrop, index, None) } as usize;
+                    if character_count == 0 {
+                        continue;
+                    }
+                    let mut buffer = vec![0u16; character_count + 1];
+                    unsafe {
+                        DragQueryFileW(hdrop, index, Some(&mut buffer));
+                    }
+                    let path = PathBuf::from(OsString::from_wide(&buffer[..character_count]));
+                    if path.is_file() {
+                        paths.push(path);
+                    }
+                }
+            }
+        }
+        let _ = unsafe { CloseClipboard() };
+        paths
     }
 
     pub(super) fn install(window: &slint::Window) -> bool {

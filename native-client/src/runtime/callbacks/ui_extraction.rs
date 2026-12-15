@@ -184,6 +184,7 @@ pub(super) fn clear_ui_extraction_account_state(app: &AppWindow) {
     state.set_canvas_ui_extraction_progress(0);
     state.set_canvas_ui_extraction_message("".into());
     state.set_canvas_ui_bundle_dir("".into());
+    state.set_canvas_ui_psd_path("".into());
     state.set_canvas_ui_bundle_count(0);
 }
 
@@ -243,6 +244,17 @@ pub(super) fn wire_ui_extraction_callbacks(app: &AppWindow, context: AppContext)
                 return;
             };
             export_ui_extraction_bundle(&app, &context);
+        });
+    }
+
+    {
+        let app_weak = app.as_weak();
+        let context = context.clone();
+        state.on_export_ui_extraction_psd(move || {
+            let Some(app) = app_weak.upgrade() else {
+                return;
+            };
+            export_ui_extraction_psd(&app, &context);
         });
     }
 
@@ -313,18 +325,22 @@ fn start_ui_extraction_workflow(
 
     let requested_reasoning = state.get_reasoning_model().to_string();
     let vision_selection = sync_style_analysis_selection(&state);
-    if !vision_selection.available || vision_selection.model_code.trim().is_empty() {
+    let image_model_code = state.get_image_model().to_string();
+    if (!vision_selection.available || vision_selection.model_code.trim().is_empty())
+        && image_model_code.trim().is_empty()
+    {
         state.set_generation_status(
             if english {
-                "No vision reasoning model is available on the server"
+                "Select an image or vision reasoning model first"
             } else {
-                "服务端暂无可用的图片识别推理模型"
+                "请先在顶部栏选择一个生图模型或识图推理模型"
             }
             .into(),
         );
         return;
     }
-    let model_fell_back = !requested_reasoning.trim().is_empty()
+    let model_fell_back = vision_selection.available
+        && !requested_reasoning.trim().is_empty()
         && requested_reasoning != vision_selection.model_code;
 
     let (billing_scope, authority, activity) =
@@ -400,7 +416,6 @@ fn start_ui_extraction_workflow(
 
     let (tx, rx) = mpsc::channel::<UiExtractionProgressUpdate>();
     let model_code = vision_selection.model_code;
-    let image_model_code = state.get_image_model().to_string();
     let image_quality = state.get_quality().to_string();
     let session = billing_scope.request.session.clone();
     let worker_session = session.clone();
@@ -582,6 +597,9 @@ fn run_ui_extraction_pipeline(
     // Route A: User uploaded an ALREADY isolated transparent PNG sheet or solid-color Stage-B production board.
     // Run direct color-preserving chroma_key + despill + connected-component island splitting without extra upload/generation!
     let mut aligned_elements: Vec<AlignedExtractedUiElement> = Vec::new();
+    let mut extracted_texts: Vec<ExtractedUiTextLayer> = Vec::new();
+    let mut clean_background_rgba: Option<image::RgbaImage> = None;
+    let mut clean_background_png: Option<Vec<u8>> = None;
     let mut stage_b_output: Option<StageBRunOutput> = None;
 
     if source_border.has_existing_alpha || source_border.is_uniform {
@@ -687,48 +705,160 @@ fn run_ui_extraction_pipeline(
             .into(),
         });
 
-        let analysis_prompt =
-            build_ui_layout_analysis_prompt(user_prompt, canvas_width, canvas_height, english);
-        let analysis_task = api
-            .create_task_billing(
-                &CreateGenerationTask {
-                    client_request_id: Uuid::new_v4().simple().to_string(),
-                    task_type: "image_style_analysis".to_string(),
-                    model_code: model_code.to_string(),
-                    prompt: analysis_prompt,
-                    quality: None,
-                    count: None,
-                    aspect_ratio: None,
-                    reference_file_ids: Some(vec![uploaded_source_id.clone()]),
-                    target_language: None,
-                },
-                billing,
-            )
-            .map_err(UiExtractionFailure::Api)?;
+        let has_image_model = !image_model_code.trim().is_empty();
+        let mut detected: Vec<DetectedUiElement> = Vec::new();
+        let mut detected_texts: Vec<DetectedUiText> = Vec::new();
+        let mut vision_parse_failed_without_stage_b = false;
 
-        let analysis_detail =
-            poll_generation_task_until_terminal(&api, backend, session, &analysis_task.id, cancel)?;
-
-        if analysis_detail.status != "completed" && analysis_detail.status != "partially_completed" {
-            let reason = analysis_detail
-                .failure
-                .as_ref()
-                .map(|f| f.generation_message())
-                .unwrap_or_else(|| "视觉模型未能识别图片中的 UI 元素".to_string());
-            return Err(UiExtractionFailure::Message(reason));
-        }
-        let raw_analysis = analysis_detail.result_prompt.as_deref().unwrap_or("");
-        let detected = parse_ui_layout_analysis(raw_analysis, canvas_width, canvas_height)
-            .map_err(|_| {
-                UiExtractionFailure::Message(
-                    if english {
-                        "Unable to parse UI element layout from the vision model response"
-                    } else {
-                        "未能从模型返回中解析出有效的 UI 元素坐标，请重试或更换识图模型"
-                    }
-                    .into(),
+        if !model_code.trim().is_empty() {
+            let analysis_prompt =
+                build_ui_layout_analysis_prompt(user_prompt, canvas_width, canvas_height, english);
+            let analysis_result = api
+                .create_task_billing(
+                    &CreateGenerationTask {
+                        client_request_id: Uuid::new_v4().simple().to_string(),
+                        task_type: "image_style_analysis".to_string(),
+                        model_code: model_code.to_string(),
+                        prompt: analysis_prompt,
+                        quality: None,
+                        count: None,
+                        aspect_ratio: None,
+                        reference_file_ids: Some(vec![uploaded_source_id.clone()]),
+                        target_language: None,
+                    },
+                    billing,
                 )
-            })?;
+                .map_err(UiExtractionFailure::Api)
+                .and_then(|task| {
+                    poll_generation_task_until_terminal(&api, backend, session, &task.id, cancel)
+                });
+
+            match analysis_result {
+                Ok(analysis_detail)
+                    if analysis_detail.status == "completed"
+                        || analysis_detail.status == "partially_completed" =>
+                {
+                    let raw_analysis = analysis_detail.result_prompt.as_deref().unwrap_or("");
+                    detected_texts = parse_ui_text_layers(raw_analysis, &source_rgba);
+                    match parse_ui_layout_analysis(raw_analysis, canvas_width, canvas_height) {
+                        Ok(parsed) => {
+                            detected = parsed;
+                        }
+                        Err(_) => {
+                            if has_image_model {
+                                // Vision model returned non-JSON prose (common on image_style_analysis).
+                                // Seamlessly continue directly into clean background + Stage-B extraction!
+                                let _ = progress_tx.send(UiExtractionProgressUpdate::Status {
+                                    progress: 20,
+                                    message: if english {
+                                        "Switching directly to Stage-B isolated UI production board extraction..."
+                                    } else {
+                                        "识图模型未返回标准坐标，已自动切换纯色 UI 素材生产板直出模式..."
+                                    }
+                                    .into(),
+                                });
+                            } else {
+                                vision_parse_failed_without_stage_b = true;
+                            }
+                        }
+                    }
+                }
+                Err(UiExtractionFailure::Cancelled) => return Err(UiExtractionFailure::Cancelled),
+                Err(UiExtractionFailure::Api(api_err))
+                    if api_err.is_terminal_session_error()
+                        || api_err.code() == Some("insufficient_credits") =>
+                {
+                    return Err(UiExtractionFailure::Api(api_err));
+                }
+                Ok(analysis_detail) => {
+                    if !has_image_model {
+                        let reason = analysis_detail
+                            .failure
+                            .as_ref()
+                            .map(|f| f.generation_message())
+                            .unwrap_or_else(|| "视觉模型未能识别图片中的 UI 元素".to_string());
+                        return Err(UiExtractionFailure::Message(reason));
+                    }
+                }
+                Err(err) => {
+                    if !has_image_model {
+                        return Err(err);
+                    }
+                }
+            }
+        }
+
+        if vision_parse_failed_without_stage_b && !has_image_model {
+            return Err(UiExtractionFailure::Message(
+                if english {
+                    "Unable to parse UI element layout from the vision model response"
+                } else {
+                    "未能从模型返回中解析出有效的 UI 元素坐标，请重试或更换识图模型"
+                }
+                .into(),
+            ));
+        }
+
+        if !detected_texts.is_empty() {
+            extracted_texts = detected_texts
+                .iter()
+                .map(|meta| {
+                    let raster_preview = extract_text_raster_preview(&source_rgba, meta);
+                    ExtractedUiTextLayer {
+                        meta: meta.clone(),
+                        raster_preview,
+                    }
+                })
+                .collect();
+        }
+
+        // Step 2A: Generate 1:1 UI-free clean background scene strictly for Layer 0 of the
+        // layered PSD (`ui_layers.psd`) and `restore.html` clean-background preview.
+        // Never use `|original - clean_bg|` pixel subtraction for UI cutouts because AI-inpainted
+        // backgrounds shift surrounding scenery pixels — always use Stage-B solid-chroma matting!
+        if has_image_model {
+            ensure_active()?;
+            let _ = progress_tx.send(UiExtractionProgressUpdate::Status {
+                progress: 20,
+                message: if english {
+                    "Step 2/4: Inpainting clean UI-free background scene for layered PSD..."
+                } else {
+                    "步骤 2/4：正在生成洁净无 UI 场景底图（用于分层 PSD 底层与 1:1 复原）..."
+                }
+                .into(),
+            });
+            match run_clean_background_inpaint(
+                &api,
+                backend,
+                authority,
+                billing,
+                session,
+                image_model_code,
+                image_quality,
+                source_path,
+                &source_sha,
+                source_bytes.len() as u64,
+                canvas_width,
+                canvas_height,
+                user_prompt,
+                english,
+                cancel,
+            ) {
+                Ok(Some((clean_rgba, clean_png))) => {
+                    clean_background_rgba = Some(clean_rgba);
+                    clean_background_png = Some(clean_png);
+                }
+                Ok(None) => {}
+                Err(UiExtractionFailure::Cancelled) => return Err(UiExtractionFailure::Cancelled),
+                Err(UiExtractionFailure::Api(api_err))
+                    if api_err.is_terminal_session_error()
+                        || api_err.code() == Some("insufficient_credits") =>
+                {
+                    return Err(UiExtractionFailure::Api(api_err));
+                }
+                Err(_) => {}
+            }
+        }
 
         let board_rec = recommend_board_background_color(&source_rgba);
         let top_near_ratio = board_rec
@@ -737,15 +867,27 @@ fn run_ui_extraction_pipeline(
             .map(|r| r.near_color_ratio)
             .unwrap_or(0.0);
 
-        if !image_model_code.trim().is_empty() {
+        if has_image_model {
             ensure_active()?;
             let _ = progress_tx.send(UiExtractionProgressUpdate::Status {
-                progress: 24,
+                progress: 38,
                 message: if english {
+                    if detected.is_empty() {
+                        format!(
+                            "Step 2/4: Generating Stage-B isolated UI production board on {}...",
+                            board_rec.recommended
+                        )
+                    } else {
+                        format!(
+                            "Step 2/4: Generating Stage-B isolated UI production board on {} ({} Slots)...",
+                            board_rec.recommended,
+                            detected.len()
+                        )
+                    }
+                } else if detected.is_empty() {
                     format!(
-                        "Step 2/4: Generating Stage-B isolated UI production board on {} ({} Slots)...",
-                        board_rec.recommended,
-                        detected.len()
+                        "步骤 2/4：正在由生图模型直接生成 {} 纯色隔离 UI 素材生产板...",
+                        board_rec.recommended
                     )
                 } else {
                     format!(
@@ -839,7 +981,7 @@ fn run_ui_extraction_pipeline(
 
         // Safety fallback if Stage-B image generation wasn't available or yielded < 2 islands.
         // Cap per-Slot AI cutout to top primary Slots so a transient Stage-B outage never burns 48 cutout calls.
-        if aligned_elements.is_empty() {
+        if aligned_elements.is_empty() && !detected.is_empty() {
             let fallback_slots = &detected[..detected.len().min(UI_EXTRACT_FALLBACK_MAX_SLOTS)];
             let total = fallback_slots.len();
             let _ = progress_tx.send(UiExtractionProgressUpdate::Status {
@@ -933,21 +1075,65 @@ fn run_ui_extraction_pipeline(
     }
 
     ensure_active()?;
+    assign_spatial_parents(&mut aligned_elements, &mut extracted_texts);
+
     let _ = progress_tx.send(UiExtractionProgressUpdate::Status {
-        progress: 93,
+        progress: 92,
         message: if english {
-            "Step 4/4: Packaging 3-slice/9-slice assets, contracts & zero-alignment bundle..."
+            "Step 4/4: Assembling layered Adobe PSD (groups + editable text + clean bg) & restore bundle..."
         } else {
-            "步骤 4/4：正在生成三段/九宫格切片、三层合约与前端零对位复原包..."
+            "步骤 4/4：正在合成标准分层 PSD（图层组 + 可编辑文字图层 + 洁净底图）与复原包..."
         }
         .into(),
     });
+
+    let bg_for_psd = clean_background_rgba.as_ref().unwrap_or(&source_rgba);
+    let bg_layer_name = if clean_background_rgba.is_some() {
+        if english { "Clean Background Scene" } else { "场景背景（洁净无UI）" }
+    } else if english {
+        "Original Background"
+    } else {
+        "场景背景"
+    };
+    let (psd_bytes, group_count) = build_layered_ui_psd(
+        canvas_width,
+        canvas_height,
+        bg_for_psd,
+        bg_layer_name,
+        &aligned_elements,
+        &extracted_texts,
+    )
+    .map_err(|_| UiExtractionFailure::Message("合成分层 PSD 文件失败".into()))?;
 
     let source_node_path =
         persist_ui_extraction_canvas_image(authority, "ui-source", &original_png)
             .map_err(|_| UiExtractionFailure::Message("保存原图节点失败".into()))?;
 
-    let mut canvas_items = Vec::with_capacity(aligned_elements.len());
+    let mut canvas_items = Vec::with_capacity(aligned_elements.len() + 1);
+    if let Some(clean_png) = clean_background_png.as_deref() {
+        if let Ok(bg_path) =
+            persist_ui_extraction_canvas_image(authority, "ui-clean-bg", clean_png)
+        {
+            canvas_items.push(UiExtractionCanvasItem {
+                name: if english {
+                    "Clean Background (UI Removed)".to_string()
+                } else {
+                    "洁净场景背景".to_string()
+                },
+                element_type: "background".to_string(),
+                path: bg_path.display().to_string(),
+                rect: PixelRect {
+                    x: 0,
+                    y: 0,
+                    width: canvas_width,
+                    height: canvas_height,
+                },
+                display_width: canvas_width,
+                display_height: canvas_height,
+                z_index: 0,
+            });
+        }
+    }
     for element in &aligned_elements {
         ensure_active()?;
         let (disp_w, disp_h) = image::load_from_memory(&element.element_png)
@@ -983,6 +1169,14 @@ fn run_ui_extraction_pipeline(
         island_count: out.island_count,
         diagnostic: &out.diagnostic,
     });
+    let layered_psd_ref = LayeredPsdBundleInput {
+        clean_background_rgba: clean_background_rgba.as_ref(),
+        clean_background_png: clean_background_png.as_deref(),
+        background_layer_name: bg_layer_name,
+        text_layers: &extracted_texts,
+        psd_bytes: Some(&psd_bytes),
+        group_count,
+    };
     let report = write_ui_restoration_bundle(
         &bundle_dir,
         &source_rgba,
@@ -991,6 +1185,7 @@ fn run_ui_extraction_pipeline(
         canvas_height,
         &aligned_elements,
         stage_b_ref.as_ref(),
+        Some(&layered_psd_ref),
     )
     .map_err(|_| {
         UiExtractionFailure::Message(
@@ -1010,6 +1205,173 @@ fn run_ui_extraction_pipeline(
         elements: canvas_items,
         report,
     })
+}
+
+fn choose_aspect_ratio_for_canvas(width: u32, height: u32) -> &'static str {
+    let ratio = width as f32 / height.max(1) as f32;
+    if ratio >= 1.55 {
+        "16:9"
+    } else if ratio >= 1.22 {
+        "4:3"
+    } else if ratio <= 0.65 {
+        "9:16"
+    } else if ratio <= 0.85 {
+        "3:4"
+    } else {
+        "1:1"
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_clean_background_inpaint(
+    api: &GenerationApi,
+    backend: &BackendRuntime,
+    authority: &Arc<NamespaceStorageAuthority>,
+    billing: &BillingScope,
+    session: &SessionScope,
+    image_model_code: &str,
+    image_quality: &str,
+    source_path: &Path,
+    source_sha: &str,
+    source_size_bytes: u64,
+    canvas_width: u32,
+    canvas_height: u32,
+    user_prompt: &str,
+    english: bool,
+    cancel: &Arc<AtomicBool>,
+) -> std::result::Result<Option<(image::RgbaImage, Vec<u8>)>, UiExtractionFailure> {
+    let ref_id = match retry_transient_api(backend, session, cancel, || {
+        api.upload_reference_for_namespace_checked(
+            source_path,
+            authority,
+            session,
+            false,
+            source_sha,
+            source_size_bytes,
+        )
+    }) {
+        Ok(id) => id,
+        Err(UiExtractionFailure::Cancelled) => return Err(UiExtractionFailure::Cancelled),
+        Err(UiExtractionFailure::Api(err))
+            if err.is_terminal_session_error() || err.code() == Some("insufficient_credits") =>
+        {
+            return Err(UiExtractionFailure::Api(err));
+        }
+        Err(_) => return Ok(None),
+    };
+
+    let bg_prompt = build_clean_background_prompt(user_prompt, english);
+    let aspect = choose_aspect_ratio_for_canvas(canvas_width, canvas_height);
+    let primary_req_id = Uuid::new_v4().simple().to_string();
+    let create_res = retry_transient_api(backend, session, cancel, || {
+        api.create_task_billing(
+            &CreateGenerationTask {
+                client_request_id: primary_req_id.clone(),
+                task_type: "image_generation".to_string(),
+                model_code: image_model_code.to_string(),
+                prompt: bg_prompt.clone(),
+                quality: normalize_stage_b_quality(image_quality),
+                count: Some(1),
+                aspect_ratio: Some(aspect.to_string()),
+                reference_file_ids: Some(vec![ref_id.clone()]),
+                target_language: None,
+            },
+            billing,
+        )
+    });
+
+    let task = match create_res {
+        Ok(task) => task,
+        Err(UiExtractionFailure::Cancelled) => return Err(UiExtractionFailure::Cancelled),
+        Err(UiExtractionFailure::Api(err))
+            if err.is_terminal_session_error() || err.code() == Some("insufficient_credits") =>
+        {
+            return Err(UiExtractionFailure::Api(err));
+        }
+        Err(_) if aspect != "1:1" => {
+            let fb_req_id = Uuid::new_v4().simple().to_string();
+            match retry_transient_api(backend, session, cancel, || {
+                api.create_task_billing(
+                    &CreateGenerationTask {
+                        client_request_id: fb_req_id.clone(),
+                        task_type: "image_generation".to_string(),
+                        model_code: image_model_code.to_string(),
+                        prompt: bg_prompt.clone(),
+                        quality: normalize_stage_b_quality(image_quality),
+                        count: Some(1),
+                        aspect_ratio: Some("1:1".to_string()),
+                        reference_file_ids: Some(vec![ref_id.clone()]),
+                        target_language: None,
+                    },
+                    billing,
+                )
+            }) {
+                Ok(task) => task,
+                Err(UiExtractionFailure::Cancelled) => return Err(UiExtractionFailure::Cancelled),
+                Err(UiExtractionFailure::Api(err))
+                    if err.is_terminal_session_error() || err.code() == Some("insufficient_credits") =>
+                {
+                    return Err(UiExtractionFailure::Api(err));
+                }
+                Err(_) => return Ok(None),
+            }
+        }
+        Err(_) => return Ok(None),
+    };
+
+    let detail = match poll_generation_task_until_terminal(api, backend, session, &task.id, cancel) {
+        Ok(d) => d,
+        Err(UiExtractionFailure::Cancelled) => return Err(UiExtractionFailure::Cancelled),
+        Err(UiExtractionFailure::Api(err)) if err.is_terminal_session_error() => {
+            return Err(UiExtractionFailure::Api(err));
+        }
+        Err(_) => return Ok(None),
+    };
+    let Some(succeeded_file) = detail
+        .items
+        .iter()
+        .find(|item| item.status == "succeeded")
+        .and_then(|item| item.file.as_ref())
+    else {
+        return Ok(None);
+    };
+
+    let bytes = match retry_transient_api(backend, session, cancel, || {
+        api.download_verified_scoped(succeeded_file, session)
+    }) {
+        Ok(b) => b,
+        Err(UiExtractionFailure::Cancelled) => return Err(UiExtractionFailure::Cancelled),
+        Err(UiExtractionFailure::Api(err)) if err.is_terminal_session_error() => {
+            return Err(UiExtractionFailure::Api(err));
+        }
+        Err(_) => return Ok(None),
+    };
+    let _ = api.acknowledge_delivery_scoped(
+        &task.id,
+        &succeeded_file.id,
+        &succeeded_file.sha256,
+        bytes.len() as u64,
+        session,
+    );
+
+    let Ok(decoded) = image::load_from_memory(&bytes) else {
+        return Ok(None);
+    };
+    let raw_rgba = decoded.to_rgba8();
+    let aligned_rgba = if raw_rgba.width() == canvas_width && raw_rgba.height() == canvas_height {
+        raw_rgba
+    } else {
+        image::imageops::resize(
+            &raw_rgba,
+            canvas_width,
+            canvas_height,
+            image::imageops::FilterType::Lanczos3,
+        )
+    };
+    let Ok(aligned_png) = encode_png_rgba(&aligned_rgba, canvas_width, canvas_height) else {
+        return Ok(None);
+    };
+    Ok(Some((aligned_rgba, aligned_png)))
 }
 
 #[allow(clippy::too_many_arguments)]
@@ -1537,7 +1899,7 @@ fn match_islands_to_slots_and_build(
             None
         };
 
-    let heuristic_slots = if vision_matches.is_none() && !detected_slots.is_empty() {
+    let heuristic_slots = if !detected_slots.is_empty() {
         match_islands_to_slots_heuristic(source_rgba, detected_slots, islands)
     } else {
         vec![None; islands.len()]
@@ -1952,6 +2314,10 @@ fn poll_ui_extraction_progress(
                     "三层合约待复查"
                 };
                 let bundle_dir_str = success.report.bundle_dir.display().to_string();
+                let psd_path_str = success.report.psd_path.display().to_string();
+                let text_count = success.report.text_count;
+                let group_count = success.report.group_count;
+                let has_clean_bg = success.report.clean_background_path.is_some();
                 let placed = place_ui_extraction_results_on_canvas(
                     &app,
                     &context.store,
@@ -1963,25 +2329,27 @@ fn poll_ui_extraction_progress(
                 );
                 state.set_canvas_ui_extraction_progress(100);
                 state.set_canvas_ui_bundle_dir(bundle_dir_str.into());
+                state.set_canvas_ui_psd_path(psd_path_str.into());
                 state.set_canvas_ui_bundle_count(count as i32);
+                let bg_note_en = if has_clean_bg { " + clean BG" } else { "" };
+                let bg_note_zh = if has_clean_bg { " + 洁净无UI底图" } else { "" };
                 let summary = if english {
                     if placed {
                         format!(
-                            "Extracted {count} UI Slots ({ai_count} AI cutout, {chroma_count} chroma/alpha, {fallback_count} fallback, {slice_count} 3/9-slice, {contract_badge}; board bg {})",
-                            success.report.recommended_board_color
+                            "Layered PSD ready: {count} UI assets, {text_count} editable texts, {group_count} groups{bg_note_en} ({ai_count} AI cutout, {chroma_count} chroma/alpha, {fallback_count} diff/fallback, {slice_count} 3/9-slice, {contract_badge})"
                         )
                     } else {
                         format!(
-                            "Generated UI restore bundle with {count} elements (not placed on canvas due to workspace switch or 200-node limit). Use Export/Preview below."
+                            "Generated layered PSD & restore bundle ({count} UI assets, {text_count} texts{bg_note_en}). Click Export PSD or Export Bundle below."
                         )
                     }
                 } else if placed {
                     format!(
-                        "已提取 {count} 个 UI 元素（AI抠图 {ai_count} · 保色去底 {chroma_count} · 切片 {slice_count} · {contract_badge}），已生成三层合约与前端/Unity/Cocos复原包"
+                        "一键切图完成：已生成分层 PSD（{group_count} 个图层组 · {count} 个切图 · {text_count} 个可编辑文字图层{bg_note_zh} · {contract_badge}），可直接导出 PSD 或复原包"
                     )
                 } else {
                     format!(
-                        "已生成包含 {count} 个元素的 UI 复原包（当前画布节点已达上限或已切换工作区，未自动落盘画布），可直接点击下方按钮导出或预览"
+                        "一键切图完成：已生成分层 PSD 与复原包（{count} 个切图 · {text_count} 个文字图层{bg_note_zh}），可直接点击下方按钮导出 PSD"
                     )
                 };
                 state.set_canvas_ui_extraction_message(summary.clone().into());
@@ -2108,6 +2476,123 @@ fn export_ui_extraction_bundle(app: &AppWindow, context: &AppContext) {
                             "Failed to export UI restore bundle; check folder permissions"
                         } else {
                             "导出复原包失败，请检查目标目录权限或磁盘空间"
+                        };
+                        state.set_canvas_ui_extraction_message(msg.into());
+                        if state.get_page().as_str() == "canvas" {
+                            state.set_generation_status(msg.into());
+                        }
+                    }
+                }
+            });
+        })
+    {
+        UI_EXTRACTION_WORKERS.with(|workers| {
+            workers.borrow_mut().push(RegisteredUiExtractionWorker {
+                lease,
+                cancel,
+                handle,
+            });
+        });
+    }
+}
+
+fn export_ui_extraction_psd(app: &AppWindow, context: &AppContext) {
+    let state = app.global::<AppState>();
+    let english = state.get_language().as_str() == "en";
+    let Some((persistence, source_dir)) = owned_bundle_dir_for_current_account(app, context) else {
+        state.set_generation_status(
+            if english {
+                "Extract a UI image first before exporting layered PSD"
+            } else {
+                "请先完成一次 UI 提取，再导出分层 PSD 文件"
+            }
+            .into(),
+        );
+        return;
+    };
+    let source_psd = source_dir.join("ui_layers.psd");
+    if !source_psd.is_file() {
+        state.set_generation_status(
+            if english {
+                "No layered PSD file is available yet; extract a UI image first"
+            } else {
+                "当前未找到分层 PSD 文件，请重新执行一次 UI 提取"
+            }
+            .into(),
+        );
+        return;
+    }
+    let default_name = format!("一键切图_{}.psd", Local::now().format("%Y%m%d-%H%M%S"));
+    let Some(mut destination) = rfd::FileDialog::new()
+        .set_title(if english {
+            "Save Layered Photoshop PSD"
+        } else {
+            "保存分层 Photoshop PSD 文件"
+        })
+        .add_filter("Photoshop PSD", &["psd"])
+        .set_file_name(&default_name)
+        .save_file()
+    else {
+        return;
+    };
+    if destination.extension().is_none() {
+        destination.set_extension("psd");
+    }
+    state.set_generation_status(
+        if english {
+            "Exporting layered PSD file..."
+        } else {
+            "正在导出分层 PSD 文件..."
+        }
+        .into(),
+    );
+
+    reap_ui_extraction_workers();
+    let app_weak = app.as_weak();
+    let cancel = Arc::new(AtomicBool::new(false));
+    let worker_cancel = cancel.clone();
+    let lease = persistence.lease().clone();
+    if let Ok(handle) = std::thread::Builder::new()
+        .name("ui-psd-export".into())
+        .spawn(move || {
+            if worker_cancel.load(Ordering::Acquire) || !persistence.is_current() {
+                return;
+            }
+            let result = fs::read(&source_psd)
+                .map_err(anyhow::Error::from)
+                .and_then(|bytes| atomic_write_file(&destination, &bytes));
+            if worker_cancel.load(Ordering::Acquire) || !persistence.is_current() {
+                return;
+            }
+            let _ = slint::invoke_from_event_loop(move || {
+                if !persistence.is_current() {
+                    return;
+                }
+                let Some(app) = app_weak.upgrade() else {
+                    return;
+                };
+                let state = app.global::<AppState>();
+                let english = state.get_language().as_str() == "en";
+                match result {
+                    Ok(()) => {
+                        let msg = if english {
+                            format!("Exported layered PSD: {}", destination.display())
+                        } else {
+                            format!("已导出分层 PSD：{}", destination.display())
+                        };
+                        state.set_canvas_ui_extraction_message(msg.clone().into());
+                        if state.get_page().as_str() == "canvas" {
+                            state.set_generation_status(msg.into());
+                        }
+                        if let Some(parent) = destination.parent() {
+                            let _ = open_path_with_default_app(parent);
+                        }
+                    }
+                    Err(_) => {
+                        let msg = if english {
+                            "Failed to save PSD file; check destination folder permissions"
+                        } else {
+                            "导出分层 PSD 失败，请检查目标目录权限或磁盘空间"
                         };
                         state.set_canvas_ui_extraction_message(msg.into());
                         if state.get_page().as_str() == "canvas" {

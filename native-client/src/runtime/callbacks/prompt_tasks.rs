@@ -1708,7 +1708,6 @@ fn reopen_video_prompt_target(app:&AppWindow,context:&AppContext,record:&Pending
         let store=context.store.borrow();
         store.assets.iter().map(|item|("asset",item))
             .chain(store.generations.iter().map(|item|("generation",item)))
-            .chain(store.inspiration.iter().map(|item|("inspiration",item)))
             .find(|(_,item)|item.id==record.target_id)
             .map(|(source,item)|(source.to_string(),item.clone()))
     };

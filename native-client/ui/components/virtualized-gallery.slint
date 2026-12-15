@@ -18,7 +18,7 @@ export component VirtualizedGallery {
     height: max(1px, root.content-height * 1px);
 
     Timer {
-        interval: AppState.reduced-motion ? 200ms : 50ms;
+        interval: AppState.reduced-motion ? 240ms : 120ms;
         running: root.loaders.length > 0;
         triggered => {
             root.loading-bounce-step = Math.mod(root.loading-bounce-step + 1, 40);

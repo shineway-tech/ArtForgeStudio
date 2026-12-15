@@ -1302,7 +1302,7 @@ pub(super) fn capture_current_viewer_source(app:&AppWindow,context:&AppContext)-
             "viewer canvas image no longer matches its original target");
         ViewerSourceTarget::CanvasNode(store.active_canvas_workspace_id.clone())
     }else{
-        anyhow::ensure!(matches!(source.as_str(),"asset"|"generation"|"inspiration"),"unsupported viewer source");
+        anyhow::ensure!(matches!(source.as_str(),"asset"|"generation"),"unsupported viewer source");
         anyhow::ensure!(viewer_item(&store,&id,&source).is_some_and(|row|Path::new(&row.source_path)==path),"viewer asset no longer matches its original target");
         ViewerSourceTarget::Asset(source.clone())
     };
@@ -2110,23 +2110,6 @@ pub(super) fn wire_viewer_callbacks(app: &AppWindow, context: AppContext) {
         let app_weak = app.as_weak();
         let context = context.clone();
         let save_state = viewer_reference_save.clone();
-        state.on_viewer_use_same(move || {
-            let Some(app) = app_weak.upgrade() else {
-                return;
-            };
-            let state = app.global::<AppState>();
-            let category = resolve_category(state.get_asset_type().as_str(), "");
-            let prompt = state.get_viewer_prompt().to_string();
-            let conversation_id = Uuid::new_v4().to_string();
-            start_captured_viewer_reference(&app, context.clone(),
-                CapturedViewerReferenceIntent::Same { category, prompt, conversation_id }, save_state.clone());
-        });
-    }
-
-    {
-        let app_weak = app.as_weak();
-        let context = context.clone();
-        let save_state = viewer_reference_save.clone();
         state.on_viewer_use_reference(move || {
             let Some(app) = app_weak.upgrade() else {
                 return;
@@ -2820,7 +2803,6 @@ where
 fn asset_collection_mut<'a>(store: &'a mut Store, source: &str) -> &'a mut Vec<AssetData> {
     match source {
         "asset" => &mut store.assets,
-        "inspiration" => &mut store.inspiration,
         _ => &mut store.generations,
     }
 }

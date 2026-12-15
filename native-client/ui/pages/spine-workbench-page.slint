@@ -1,0 +1,3216 @@
+import { AppState } from "../app-state.slint";
+import { DialogCloseButton } from "../components/dialog-close-button.slint";
+
+component SpineChip inherits Rectangle {
+    in property <string> label;
+    in property <bool> active: false;
+    in property <bool> disabled: false;
+    callback clicked();
+
+    height: 28px;
+    width: max(40px, txt.preferred-width + 20px);
+    border-radius: 7px;
+    background: root.active ? #10b9812e : (touch.has-hover && !root.disabled ? #1c2836 : #121b26);
+    border-width: 1px;
+    border-color: root.active ? #10b981 : (touch.has-hover && !root.disabled ? #334155 : #223042);
+
+    txt := Text {
+        width: parent.width;
+        height: parent.height;
+        text: root.label;
+        color: root.disabled ? #475569 : (root.active ? #34d399 : #cbd5e1);
+        font-size: 12px;
+        font-weight: root.active ? 600 : 400;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    touch := TouchArea {
+        width: parent.width;
+        height: parent.height;
+        enabled: !root.disabled;
+        mouse-cursor: root.disabled ? default : pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component SpineActionBtn inherits Rectangle {
+    in property <string> label;
+    in property <bool> primary: false;
+    in property <bool> danger: false;
+    in property <bool> accent-outline: false;
+    in property <bool> disabled: false;
+    callback clicked();
+
+    height: 32px;
+    width: max(58px, lbl.preferred-width + 24px);
+    border-radius: 8px;
+    background: root.disabled
+        ? #16202c
+        : (root.primary
+            ? (touch.pressed ? #059669 : (touch.has-hover ? #10b981 : #0ea572))
+            : (root.danger
+                ? (touch.has-hover ? #ef444438 : #ef444420)
+                : (root.accent-outline
+                    ? (touch.has-hover ? #10b9812c : #10b98118)
+                    : (touch.has-hover ? #1e2d3f : #141f2d))));
+    border-width: 1px;
+    border-color: root.disabled
+        ? #223042
+        : (root.primary
+            ? #34d399
+            : (root.danger
+                ? #ef444488
+                : (root.accent-outline ? #10b98180 : #29394d)));
+
+    lbl := Text {
+        width: parent.width;
+        height: parent.height;
+        text: root.label;
+        color: root.disabled
+            ? #475569
+            : (root.primary
+                ? #042f2e
+                : (root.danger ? #fca5a5 : (root.accent-outline ? #34d399 : #e2e8f0)));
+        font-size: 12px;
+        font-weight: root.primary || root.accent-outline ? 600 : 500;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    touch := TouchArea {
+        width: parent.width;
+        height: parent.height;
+        enabled: !root.disabled;
+        mouse-cursor: root.disabled ? default : pointer;
+        clicked => { root.clicked(); }
+    }
+}
+
+component SpineAnimControlBar inherits HorizontalLayout {
+    in property <bool> show-label: true;
+    height: 34px;
+    spacing: 8px;
+    alignment: stretch;
+
+    if root.show-label: Text {
+        text: AppState.en ? "Animation" : "预览动作";
+        color: #94a3b8;
+        font-size: 12px;
+        vertical-alignment: center;
+    }
+
+    // Dropdown trigger matching Tooliva Image 2 & 3
+    Rectangle {
+        horizontal-stretch: 1;
+        height: 34px;
+        border-radius: 8px;
+        background: dd-touch.has-hover ? #152130 : #0e1620;
+        border-width: 1px;
+        border-color: AppState.spine-anim-dropdown-open ? #10b981 : (dd-touch.has-hover ? #334155 : #243447);
+
+        Text {
+            x: 12px;
+            width: parent.width - 34px;
+            height: parent.height;
+            text: AppState.spine-selected-animation == "" ? "idle" : AppState.spine-selected-animation;
+            color: #f1f5f9;
+            font-size: 13px;
+            font-weight: 500;
+            vertical-alignment: center;
+            overflow: elide;
+        }
+        Image {
+            x: parent.width - 24px;
+            y: (parent.height - 14px) / 2;
+            width: 14px;
+            height: 14px;
+            source: @image-url("../../assets/icons/dropdown.svg");
+            colorize: #94a3b8;
+            image-fit: contain;
+        }
+        dd-touch := TouchArea {
+            width: parent.width;
+            height: parent.height;
+            mouse-cursor: pointer;
+            clicked => {
+                AppState.spine-anim-dropdown-open = !AppState.spine-anim-dropdown-open;
+            }
+        }
+    }
+
+    // Square emerald Play/Pause button matching Tooliva Image 2 & 3
+    Rectangle {
+        width: 34px;
+        height: 34px;
+        border-radius: 8px;
+        background: play-touch.has-hover ? #10b98134 : #10b98120;
+        border-width: 1px;
+        border-color: #10b98188;
+
+        Text {
+            width: parent.width;
+            height: parent.height;
+            text: AppState.spine-playing ? "||" : "▶";
+            color: #34d399;
+            font-size: 12px;
+            font-weight: 700;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        play-touch := TouchArea {
+            width: parent.width;
+            height: parent.height;
+            mouse-cursor: pointer;
+            clicked => { AppState.spine-toggle-play(); }
+        }
+    }
+}
+
+component SpinePreviewCanvas inherits Rectangle {
+    in property <image> frame;
+    in property <string> side-id: "template";
+    in property <string> title: "";
+    in property <bool> show-zoom-bar: true;
+    in property <bool> show-slot-hud: false;
+    property <bool> dragging: false;
+    property <length> last-x: 0px;
+    property <length> last-y: 0px;
+    property <length> down-x: 0px;
+    property <length> down-y: 0px;
+
+    min-height: 180px;
+    preferred-height: 240px;
+    background: #0d141c;
+    border-radius: 10px;
+    border-width: 1px;
+    border-color: #1e2b3a;
+    clip: true;
+
+    Image {
+        width: parent.width;
+        height: parent.height;
+        source: root.frame;
+        image-fit: contain;
+    }
+
+    if root.title != "": Rectangle {
+        x: 10px;
+        y: 10px;
+        width: title-txt.preferred-width + 18px;
+        height: 24px;
+        border-radius: 6px;
+        background: #0b1117d6;
+        border-width: 1px;
+        border-color: #243447;
+        title-txt := Text {
+            x: 9px;
+            y: (parent.height - self.preferred-height) / 2;
+            text: root.title;
+            color: #e2e8f0;
+            font-size: 11px;
+            font-weight: 500;
+        }
+    }
+
+    stage-touch := TouchArea {
+        width: parent.width;
+        height: parent.height;
+        mouse-cursor: root.dragging ? grabbing : pointer;
+        scroll-event(ev) => {
+            if ev.delta-y > 0px {
+                AppState.spine-adjust-zoom(0.15);
+                return accept;
+            } else if ev.delta-y < 0px {
+                AppState.spine-adjust-zoom(-0.15);
+                return accept;
+            }
+            return reject;
+        }
+        pointer-event(ev) => {
+            if ev.kind == PointerEventKind.down && ev.button == PointerEventButton.left {
+                root.dragging = true;
+                root.down-x = self.mouse-x;
+                root.down-y = self.mouse-y;
+                root.last-x = self.mouse-x;
+                root.last-y = self.mouse-y;
+            } else if ev.kind == PointerEventKind.move && root.dragging {
+                let dx = (self.mouse-x - root.last-x) / 1px;
+                let dy = (self.mouse-y - root.last-y) / 1px;
+                root.last-x = self.mouse-x;
+                root.last-y = self.mouse-y;
+                if abs(dx) > 0.2 || abs(dy) > 0.2 {
+                    AppState.spine-pan-preview(dx, dy);
+                }
+            } else if ev.kind == PointerEventKind.up && ev.button == PointerEventButton.left {
+                let moved = abs(self.mouse-x - root.down-x) + abs(self.mouse-y - root.down-y);
+                root.dragging = false;
+                if moved < 5px {
+                    AppState.spine-click-preview(
+                        root.side-id,
+                        self.mouse-x / 1px,
+                        self.mouse-y / 1px,
+                        max(1.0, self.width / 1px),
+                        max(1.0, self.height / 1px),
+                    );
+                }
+            }
+        }
+    }
+
+    // Floating selected-slot HUD (bottom-left on resource calibration stage)
+    if root.show-slot-hud && AppState.spine-selected-slot-name != "": Rectangle {
+        x: 10px;
+        y: parent.height - 62px;
+        width: min(230px, parent.width - 134px);
+        height: 52px;
+        border-radius: 8px;
+        background: #0b1117e2;
+        border-width: 1px;
+        border-color: #10b98170;
+
+        Text {
+            x: 10px;
+            y: 7px;
+            width: parent.width - 20px;
+            text: (AppState.en ? "Selected: " : "选中部件：") + AppState.spine-selected-slot-name;
+            color: #38bdf8;
+            font-size: 11px;
+            font-weight: 700;
+            overflow: elide;
+        }
+        Text {
+            x: 10px;
+            y: 27px;
+            width: parent.width - 20px;
+            text: AppState.spine-selected-slot-status + " · " + AppState.spine-selected-slot-size + " · " + AppState.spine-selected-slot-fit-score + (AppState.en ? "pt" : "分");
+            color: #cbd5e1;
+            font-size: 10px;
+            overflow: elide;
+        }
+    }
+
+    if root.show-zoom-bar: Rectangle {
+        x: parent.width - 114px;
+        y: parent.height - 34px;
+        width: 104px;
+        height: 26px;
+        border-radius: 6px;
+        background: #0b1117dc;
+        border-width: 1px;
+        border-color: #243447;
+
+        Text {
+            x: 8px;
+            width: 44px;
+            height: parent.height;
+            text: AppState.spine-zoom-percent + "%";
+            color: #cbd5e1;
+            font-size: 11px;
+            vertical-alignment: center;
+        }
+        Rectangle {
+            x: 54px;
+            y: 3px;
+            width: 46px;
+            height: 20px;
+            border-radius: 4px;
+            background: fit-touch.has-hover ? #1e2d3f : #141f2d;
+            Text {
+                width: parent.width;
+                height: parent.height;
+                text: AppState.en ? "Fit" : "适配";
+                color: #94a3b8;
+                font-size: 11px;
+                horizontal-alignment: center;
+                vertical-alignment: center;
+            }
+            fit-touch := TouchArea {
+                width: parent.width;
+                height: parent.height;
+                mouse-cursor: pointer;
+                clicked => { AppState.spine-reset-view(); }
+            }
+        }
+    }
+}
+
+export component SpineWorkbenchPage inherits Rectangle {
+    background: #0b1117;
+    property <bool> concept-prompt-expanded: false;
+
+    VerticalLayout {
+        width: parent.width;
+        height: parent.height;
+        padding: 14px;
+        spacing: 10px;
+
+        // =====================================================================
+        // TOP WORKBENCH HEADER (Dynamic title per subview matching Tooliva AI)
+        // =====================================================================
+        Rectangle {
+            height: 54px;
+            background: #101822;
+            border-radius: 12px;
+            border-width: 1px;
+            border-color: #1e2b3a;
+
+            Text {
+                x: 16px;
+                y: 7px;
+                width: max(120px, parent.width - 472px);
+                text: AppState.spine-subview == "generate"
+                    ? (AppState.en ? "Generate Resource" : "生成资源")
+                    : (AppState.spine-subview == "calibrate"
+                        ? (AppState.en ? "Part Calibration" : "部件校准")
+                        : (AppState.en ? "Spine Animation Workbench" : "Spine 工作台"));
+                color: #f8fafc;
+                font-size: 17px;
+                font-weight: 700;
+                overflow: elide;
+            }
+            Text {
+                x: 16px;
+                y: 31px;
+                width: max(120px, parent.width - 472px);
+                text: AppState.spine-subview == "generate"
+                    ? (AppState.en
+                        ? "Create a new character asset from the selected template: confirm concept first, then generate all parts."
+                        : "基于选中的模板创建新资源，先确定整体形象，再生成完整部件。")
+                    : (AppState.spine-subview == "calibrate"
+                        ? (AppState.en
+                            ? "Compare template & reskinned animations side-by-side, refine details, segment parts, rework & export."
+                            : "左右双屏同步预览校准，支持细节精修、Warp 变形、原图抠选、局部返工与多皮肤导出。")
+                        : (AppState.en
+                            ? "Preview Spine 4.2 templates, generate AI character reskins, calibrate parts & export multi-skin packages."
+                            : "浏览 Spine 4.2 模板、AI 生成角色换皮与拆件图集、双屏校准并导出标准多皮肤包。"));
+                color: #94a3b8;
+                font-size: 11px;
+                overflow: elide;
+            }
+
+            HorizontalLayout {
+                x: parent.width - 452px;
+                y: 11px;
+                width: 438px;
+                height: 32px;
+                spacing: 8px;
+                alignment: end;
+
+                Rectangle {
+                    width: 84px;
+                    height: 32px;
+                    border-radius: 8px;
+                    background: #10b9811c;
+                    border-width: 1px;
+                    border-color: #10b98166;
+                    Text {
+                        width: parent.width;
+                        height: parent.height;
+                        text: "Spine 4.2.23";
+                        color: #34d399;
+                        font-size: 11px;
+                        font-weight: 600;
+                        horizontal-alignment: center;
+                        vertical-alignment: center;
+                    }
+                }
+                SpineActionBtn {
+                    label: AppState.en ? "Guide" : "新手引导";
+                    clicked => {
+                        AppState.spine-guide-step = 0;
+                        AppState.spine-guide-open = true;
+                    }
+                }
+                SpineActionBtn {
+                    label: AppState.en ? "Import" : "导入模板";
+                    clicked => { AppState.spine-import-local-template(); }
+                }
+                SpineActionBtn {
+                    label: (AppState.en ? "History" : "生成记录") + (AppState.spine-jobs.length > 0 ? " (" + AppState.spine-jobs.length + ")" : "");
+                    clicked => { AppState.spine-jobs-open = true; }
+                }
+            }
+        }
+
+        // Status banner
+        if AppState.spine-status-message != "": Rectangle {
+            height: 32px;
+            border-radius: 8px;
+            background: AppState.spine-status-is-error ? #ef44441f : #10b9811f;
+            border-width: 1px;
+            border-color: AppState.spine-status-is-error ? #ef444466 : #10b98166;
+
+            Text {
+                x: 12px;
+                width: parent.width - 52px;
+                height: parent.height;
+                text: AppState.spine-status-message;
+                color: AppState.spine-status-is-error ? #fca5a5 : #6ee7b7;
+                font-size: 12px;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+            Rectangle {
+                x: parent.width - 30px;
+                y: 4px;
+                width: 24px;
+                height: 24px;
+                border-radius: 6px;
+                background: transparent;
+                Text {
+                    width: parent.width;
+                    height: parent.height;
+                    text: "×";
+                    color: #94a3b8;
+                    font-size: 14px;
+                    horizontal-alignment: center;
+                    vertical-alignment: center;
+                }
+                TouchArea {
+                    width: parent.width;
+                    height: parent.height;
+                    mouse-cursor: pointer;
+                    clicked => { AppState.spine-status-message = ""; }
+                }
+            }
+        }
+
+        // =====================================================================
+        // SUBVIEW 1: HOME (模板视图 / 我的创作 / 我的收藏)
+        // =====================================================================
+        if AppState.spine-subview == "home": VerticalLayout {
+            vertical-stretch: 1;
+            spacing: 10px;
+
+            HorizontalLayout {
+                height: 30px;
+                spacing: 8px;
+                alignment: start;
+                SpineChip {
+                    label: AppState.en ? "Templates" : "模板视图";
+                    active: AppState.spine-home-tab == "templates";
+                    clicked => { AppState.spine-set-home-tab("templates"); }
+                }
+                SpineChip {
+                    label: (AppState.en ? "My Creations" : "我的创作")
+                        + (AppState.spine-all-resources.length > 0 ? " (" + AppState.spine-all-resources.length + ")" : "");
+                    active: AppState.spine-home-tab == "creations";
+                    clicked => { AppState.spine-set-home-tab("creations"); }
+                }
+                SpineChip {
+                    label: AppState.en ? "Favorites" : "我的收藏";
+                    active: AppState.spine-home-tab == "favorites";
+                    clicked => { AppState.spine-set-home-tab("favorites"); }
+                }
+            }
+
+            HorizontalLayout {
+                vertical-stretch: 1;
+                spacing: 12px;
+
+                // LEFT PANEL: Filters + 2-Column Template Grid / My Creations
+                Rectangle {
+                    horizontal-stretch: 52;
+                    background: #101822;
+                    border-radius: 12px;
+                    border-width: 1px;
+                    border-color: #1e2b3a;
+
+                    VerticalLayout {
+                        padding: 12px;
+                        spacing: 10px;
+
+                        if AppState.spine-home-tab != "creations": VerticalLayout {
+                            spacing: 8px;
+
+                            HorizontalLayout {
+                                height: 28px;
+                                spacing: 6px;
+                                alignment: start;
+                                Text { text: AppState.en ? "Type" : "类型"; color: #64748b; font-size: 12px; vertical-alignment: center; width: 38px; }
+                                SpineChip { label: AppState.en ? "All" : "全部"; active: AppState.spine-filter-kind == "all"; clicked => { AppState.spine-set-filter-kind("all"); } }
+                                SpineChip { label: AppState.en ? "Character" : "角色"; active: AppState.spine-filter-kind == "character"; clicked => { AppState.spine-set-filter-kind("character"); } }
+                                SpineChip { label: AppState.en ? "VFX" : "特效"; active: AppState.spine-filter-kind == "vfx"; clicked => { AppState.spine-set-filter-kind("vfx"); } }
+                            }
+
+                            HorizontalLayout {
+                                height: 28px;
+                                spacing: 6px;
+                                alignment: start;
+                                Text { text: AppState.en ? "Tag" : "分类"; color: #64748b; font-size: 12px; vertical-alignment: center; width: 38px; }
+                                SpineChip { label: AppState.en ? "All" : "全部"; active: AppState.spine-filter-category == "all"; clicked => { AppState.spine-set-filter-category("all"); } }
+                                SpineChip { label: AppState.en ? "Chibi" : "Q版"; active: AppState.spine-filter-category == "chibi"; clicked => { AppState.spine-set-filter-category("chibi"); } }
+                                SpineChip { label: AppState.en ? "Hero" : "人物"; active: AppState.spine-filter-category == "human"; clicked => { AppState.spine-set-filter-category("human"); } }
+                                SpineChip { label: AppState.en ? "Mecha" : "机甲"; active: AppState.spine-filter-category == "mecha"; clicked => { AppState.spine-set-filter-category("mecha"); } }
+                                SpineChip { label: AppState.en ? "Monster" : "怪物"; active: AppState.spine-filter-category == "monster"; clicked => { AppState.spine-set-filter-category("monster"); } }
+                                SpineChip { label: AppState.en ? "Custom" : "自定义"; active: AppState.spine-filter-category == "custom"; clicked => { AppState.spine-set-filter-category("custom"); } }
+                            }
+
+                            Rectangle {
+                                height: 34px;
+                                border-radius: 8px;
+                                background: #0c131b;
+                                border-width: 1px;
+                                border-color: #223042;
+                                TextInput {
+                                    x: 12px;
+                                    width: parent.width - 24px;
+                                    height: parent.height;
+                                    text <=> AppState.spine-search-query;
+                                    color: #f1f5f9;
+                                    font-size: 12px;
+                                    vertical-alignment: center;
+                                    edited => { AppState.spine-set-search-query(self.text); }
+                                }
+                                if AppState.spine-search-query == "": Text {
+                                    x: 12px;
+                                    height: parent.height;
+                                    text: AppState.en ? "Search template name..." : "搜索模板名称...";
+                                    color: #64748b;
+                                    font-size: 12px;
+                                    vertical-alignment: center;
+                                }
+                            }
+                        }
+
+                        // Template 2-column grid
+                        if AppState.spine-home-tab != "creations": Flickable {
+                            vertical-stretch: 1;
+                            property <length> gap: 10px;
+                            property <length> card-w: max(140px, (self.width - self.gap) / 2);
+                            property <length> card-h: 216px;
+                            viewport-height: max(self.height, ceil(AppState.spine-templates.length / 2) * (self.card-h + self.gap));
+
+                            if AppState.spine-templates.length == 0: Text {
+                                width: parent.width;
+                                y: 48px;
+                                text: AppState.en ? "No matching templates. Click 'Import' to load a Spine 4.2 JSON." : "暂无匹配的模板，可切换筛选或点击右上角「导入模板」。";
+                                color: #64748b;
+                                font-size: 12px;
+                                horizontal-alignment: center;
+                            }
+
+                            for tpl[idx] in AppState.spine-templates: Rectangle {
+                                x: Math.mod(idx, 2) * (parent.card-w + parent.gap);
+                                y: floor(idx / 2) * (parent.card-h + parent.gap);
+                                width: parent.card-w;
+                                height: parent.card-h;
+                                border-radius: 10px;
+                                background: #0c131b;
+                                border-width: tpl.selected ? 2px : 1px;
+                                border-color: tpl.selected ? #10b981 : (tpl-touch.has-hover ? #334155 : #1e2b3a);
+                                clip: true;
+
+                                Image {
+                                    x: 6px;
+                                    y: 34px;
+                                    width: parent.width - 12px;
+                                    height: parent.height - 74px;
+                                    source: tpl.preview-image;
+                                    image-fit: contain;
+                                }
+
+                                Rectangle {
+                                    x: 8px;
+                                    y: 8px;
+                                    width: cat-txt.preferred-width + 14px;
+                                    height: 20px;
+                                    border-radius: 5px;
+                                    background: #10b98122;
+                                    border-width: 1px;
+                                    border-color: #10b98155;
+                                    cat-txt := Text {
+                                        x: 7px;
+                                        y: (parent.height - self.preferred-height) / 2;
+                                        text: tpl.category-label;
+                                        color: #34d399;
+                                        font-size: 10px;
+                                        font-weight: 600;
+                                    }
+                                }
+
+                                Rectangle {
+                                    y: parent.height - 38px;
+                                    width: parent.width;
+                                    height: 38px;
+                                    background: #131d2a;
+                                    Text {
+                                        x: 10px;
+                                        y: 4px;
+                                        width: parent.width - 20px;
+                                        text: tpl.name;
+                                        color: #f1f5f9;
+                                        font-size: 12px;
+                                        font-weight: 600;
+                                        overflow: elide;
+                                    }
+                                    Text {
+                                        x: 10px;
+                                        y: 21px;
+                                        text: (AppState.en ? "Anims " : "动作 ") + tpl.animation-count + "  ·  " + (AppState.en ? "Parts " : "部件 ") + tpl.part-count;
+                                        color: #64748b;
+                                        font-size: 10px;
+                                    }
+                                }
+
+                                tpl-touch := TouchArea {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    mouse-cursor: pointer;
+                                    clicked => { AppState.spine-select-template(tpl.id); }
+                                }
+
+                                Rectangle {
+                                    x: parent.width - 32px;
+                                    y: 7px;
+                                    width: 24px;
+                                    height: 24px;
+                                    border-radius: 6px;
+                                    background: tpl.favorite ? #f59e0b30 : #16202e;
+                                    border-width: 1px;
+                                    border-color: tpl.favorite ? #f59e0b : #29384a;
+                                    Text {
+                                        width: parent.width;
+                                        height: parent.height;
+                                        text: tpl.favorite ? "★" : "☆";
+                                        color: tpl.favorite ? #fbbf24 : #94a3b8;
+                                        font-size: 13px;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                    TouchArea {
+                                        width: parent.width;
+                                        height: parent.height;
+                                        mouse-cursor: pointer;
+                                        clicked => { AppState.spine-toggle-favorite-template(tpl.id); }
+                                    }
+                                }
+                            }
+                        }
+
+                        // My Creations list
+                        if AppState.spine-home-tab == "creations": Flickable {
+                            vertical-stretch: 1;
+                            viewport-height: max(self.height, AppState.spine-all-resources.length * 76px);
+
+                            if AppState.spine-all-resources.length == 0: Text {
+                                width: parent.width;
+                                y: 48px;
+                                text: AppState.en ? "No Spine assets created yet. Pick a template and click '+ Create Asset'." : "还没有创作记录，先在「模板视图」中挑选模板并点击「+ 创建新资源」。";
+                                color: #64748b;
+                                font-size: 12px;
+                                horizontal-alignment: center;
+                            }
+
+                            for res[idx] in AppState.spine-all-resources: Rectangle {
+                                y: idx * 76px;
+                                width: parent.width;
+                                height: 68px;
+                                border-radius: 10px;
+                                background: #0c131b;
+                                border-width: 1px;
+                                border-color: #1e2b3a;
+
+                                Image {
+                                    x: 8px;
+                                    y: 8px;
+                                    width: 52px;
+                                    height: 52px;
+                                    source: res.preview-image;
+                                    image-fit: contain;
+                                }
+                                Text {
+                                    x: 70px;
+                                    y: 12px;
+                                    width: parent.width - 218px;
+                                    text: res.name;
+                                    color: #f1f5f9;
+                                    font-size: 13px;
+                                    font-weight: 600;
+                                    overflow: elide;
+                                }
+                                Text {
+                                    x: 70px;
+                                    y: 35px;
+                                    width: parent.width - 218px;
+                                    text: res.template-name + "  ·  " + res.matched-slots + "/" + res.total-slots + " " + (AppState.en ? "parts" : "部件") + "  ·  " + res.created-at;
+                                    color: #64748b;
+                                    font-size: 11px;
+                                    overflow: elide;
+                                }
+                                HorizontalLayout {
+                                    x: parent.width - 142px;
+                                    y: 18px;
+                                    width: 132px;
+                                    height: 32px;
+                                    spacing: 6px;
+                                    alignment: end;
+                                    SpineActionBtn {
+                                        label: AppState.en ? "Calibrate" : "校准";
+                                        primary: true;
+                                        clicked => { AppState.spine-open-resource(res.id); }
+                                    }
+                                    SpineActionBtn {
+                                        label: AppState.en ? "Del" : "删";
+                                        danger: true;
+                                        clicked => { AppState.spine-delete-resource(res.id); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // RIGHT PANEL: Live Action Preview + Resources under Template
+                VerticalLayout {
+                    horizontal-stretch: 48;
+                    spacing: 12px;
+
+                    Rectangle {
+                        vertical-stretch: 66;
+                        background: #101822;
+                        border-radius: 12px;
+                        border-width: 1px;
+                        border-color: #1e2b3a;
+
+                        VerticalLayout {
+                            padding: 12px;
+                            spacing: 10px;
+
+                            HorizontalLayout {
+                                height: 38px;
+                                spacing: 8px;
+
+                                VerticalLayout {
+                                    horizontal-stretch: 1;
+                                    Text {
+                                        text: AppState.spine-selected-template-name == ""
+                                            ? (AppState.en ? "Select a template" : "请选择模板")
+                                            : AppState.spine-selected-template-name;
+                                        color: #f8fafc;
+                                        font-size: 15px;
+                                        font-weight: 700;
+                                        overflow: elide;
+                                    }
+                                    Text {
+                                        text: (AppState.en ? "Animations " : "动作 ") + AppState.spine-selected-template-animations-count
+                                            + "  ·  " + (AppState.en ? "Parts " : "部件 ") + AppState.spine-selected-template-parts-count;
+                                        color: #94a3b8;
+                                        font-size: 11px;
+                                    }
+                                }
+                                SpineActionBtn {
+                                    label: AppState.en ? "+ Create Asset" : "+ 创建新资源";
+                                    primary: true;
+                                    disabled: AppState.spine-selected-template-id == "";
+                                    clicked => { AppState.spine-open-generate-view(); }
+                                }
+                            }
+
+                            SpinePreviewCanvas {
+                                vertical-stretch: 1;
+                                frame: AppState.spine-template-preview-frame;
+                                side-id: "template";
+                                title: AppState.en ? "Template Animation" : "模板动画";
+                            }
+
+                            // Action dropdown + Play/Pause BELOW canvas matching Tooliva AI
+                            SpineAnimControlBar { show-label: true; }
+                        }
+                    }
+
+                    // Resources Under Selected Template
+                    Rectangle {
+                        vertical-stretch: 34;
+                        min-height: 150px;
+                        background: #101822;
+                        border-radius: 12px;
+                        border-width: 1px;
+                        border-color: #1e2b3a;
+
+                        VerticalLayout {
+                            padding: 12px;
+                            spacing: 8px;
+
+                            HorizontalLayout {
+                                height: 22px;
+                                spacing: 8px;
+                                alignment: start;
+                                Text {
+                                    text: AppState.en ? "Assets under this template" : "该模板下的资源";
+                                    color: #e2e8f0;
+                                    font-size: 13px;
+                                    font-weight: 600;
+                                    vertical-alignment: center;
+                                }
+                                Rectangle {
+                                    width: 24px;
+                                    height: 20px;
+                                    border-radius: 10px;
+                                    background: #10b98126;
+                                    Text {
+                                        width: parent.width;
+                                        height: parent.height;
+                                        text: AppState.spine-template-resources.length;
+                                        color: #34d399;
+                                        font-size: 11px;
+                                        font-weight: 700;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                            }
+
+                            Flickable {
+                                vertical-stretch: 1;
+                                viewport-height: max(self.height, AppState.spine-template-resources.length * 56px);
+
+                                if AppState.spine-template-resources.length == 0: Text {
+                                    width: parent.width;
+                                    y: 28px;
+                                    text: AppState.en
+                                        ? "No assets yet. Click '+ Create Asset' above to start."
+                                        : "还没有资源，点击上方「+ 创建新资源」开始制作。";
+                                    color: #64748b;
+                                    font-size: 12px;
+                                    horizontal-alignment: center;
+                                }
+
+                                for res[idx] in AppState.spine-template-resources: Rectangle {
+                                    y: idx * 56px;
+                                    width: parent.width;
+                                    height: 48px;
+                                    border-radius: 8px;
+                                    background: #0c131b;
+                                    border-width: 1px;
+                                    border-color: #1e2b3a;
+
+                                    Text {
+                                        x: 12px;
+                                        y: 7px;
+                                        width: parent.width - 170px;
+                                        text: res.name;
+                                        color: #f1f5f9;
+                                        font-size: 12px;
+                                        font-weight: 600;
+                                        overflow: elide;
+                                    }
+                                    Text {
+                                        x: 12px;
+                                        y: 26px;
+                                        text: (res.status == "completed" ? (AppState.en ? "Completed" : "已完成") : (AppState.en ? "Draft" : "校准中"))
+                                            + " · " + res.matched-slots + "/" + res.total-slots;
+                                        color: res.status == "completed" ? #34d399 : #94a3b8;
+                                        font-size: 10px;
+                                    }
+                                    SpineActionBtn {
+                                        x: parent.width - self.width - 10px;
+                                        y: 8px;
+                                        label: AppState.en ? "Open" : "进入校准";
+                                        clicked => { AppState.spine-open-resource(res.id); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // =====================================================================
+        // SUBVIEW 2: GENERATE RESOURCE (1:1 Match to Tooliva AI Image 2 & 3!)
+        // =====================================================================
+        if AppState.spine-subview == "generate": HorizontalLayout {
+            vertical-stretch: 1;
+            spacing: 12px;
+
+            // LEFT COLUMN: ← 返回首页 + 模板动画 (Checkerboard) + 预览动作 Dropdown Below
+            Rectangle {
+                horizontal-stretch: 32;
+                min-width: 290px;
+                background: #101822;
+                border-radius: 12px;
+                border-width: 1px;
+                border-color: #1e2b3a;
+
+                VerticalLayout {
+                    padding: 14px;
+                    spacing: 12px;
+
+                    HorizontalLayout {
+                        height: 32px;
+                        alignment: start;
+                        SpineActionBtn {
+                            label: AppState.en ? "← Back Home" : "← 返回首页";
+                            accent-outline: true;
+                            clicked => { AppState.spine-back-to-home(); }
+                        }
+                    }
+
+                    // Header: 模板动画 | Green Template Name Badge
+                    HorizontalLayout {
+                        height: 24px;
+                        spacing: 8px;
+                        alignment: space-between;
+                        Text {
+                            text: AppState.en ? "Template Animation" : "模板动画";
+                            color: #e2e8f0;
+                            font-size: 13px;
+                            font-weight: 600;
+                            vertical-alignment: center;
+                        }
+                        Rectangle {
+                            height: 22px;
+                            width: tpl-badge-txt.preferred-width + 16px;
+                            border-radius: 6px;
+                            background: #10b98122;
+                            border-width: 1px;
+                            border-color: #10b98155;
+                            tpl-badge-txt := Text {
+                                width: parent.width;
+                                height: parent.height;
+                                text: AppState.spine-selected-template-name;
+                                color: #34d399;
+                                font-size: 11px;
+                                font-weight: 600;
+                                horizontal-alignment: center;
+                                vertical-alignment: center;
+                            }
+                        }
+                    }
+
+                    // Tall Checkerboard Preview Stage
+                    SpinePreviewCanvas {
+                        vertical-stretch: 1;
+                        frame: AppState.spine-template-preview-frame;
+                        side-id: "template";
+                        title: "";
+                        show-zoom-bar: true;
+                    }
+
+                    // Action Dropdown + Pause/Play BELOW canvas (exact match to Image 2 & 3!)
+                    SpineAnimControlBar { show-label: true; }
+                }
+            }
+
+            // RIGHT COLUMN: Header + 2-Column Concept Form + My Works + Next Step CTA
+            VerticalLayout {
+                horizontal-stretch: 68;
+                spacing: 10px;
+
+                // Top Step Header Card (生成资源形象 + Step 1 -> Step 2 on right)
+                Rectangle {
+                    height: 54px;
+                    border-radius: 12px;
+                    background: #101822;
+                    border-width: 1px;
+                    border-color: #1e2b3a;
+
+                    HorizontalLayout {
+                        padding-left: 14px;
+                        padding-right: 14px;
+                        spacing: 10px;
+                        alignment: space-between;
+
+                        HorizontalLayout {
+                            spacing: 10px;
+                            alignment: start;
+                            Rectangle {
+                                y: 9px;
+                                width: 34px;
+                                height: 34px;
+                                border-radius: 9px;
+                                background: #10b98122;
+                                border-width: 1px;
+                                border-color: #10b98155;
+                                Image {
+                                    x: 9px;
+                                    y: 9px;
+                                    width: 16px;
+                                    height: 16px;
+                                    source: @image-url("../../assets/icons/ai-creation.svg");
+                                    colorize: #34d399;
+                                    image-fit: contain;
+                                }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: 2px;
+                                Text {
+                                    text: AppState.en ? "Generate Character Concept" : "生成资源形象";
+                                    color: #f8fafc;
+                                    font-size: 14px;
+                                    font-weight: 700;
+                                }
+                                Text {
+                                    text: AppState.en
+                                        ? "Generate character concepts matching the template pose, then generate all parts at once."
+                                        : "先用模板姿态生成新资源形象，确认后再一次生成整套部件。";
+                                    color: #64748b;
+                                    font-size: 11px;
+                                    overflow: elide;
+                                }
+                            }
+                        }
+
+                        VerticalLayout {
+                            alignment: center;
+                            HorizontalLayout {
+                                spacing: 8px;
+                                alignment: end;
+                                SpineChip {
+                                    label: AppState.en ? "1  Select Concept" : "1  选定形象";
+                                    active: AppState.spine-selected-candidate-id == "";
+                                }
+                                SpineChip {
+                                    label: AppState.en ? "2  Generate Parts" : "2  生成部件";
+                                    active: AppState.spine-selected-candidate-id != "";
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Form Card: Left Reference Image Dropzone + Right Name/Prompt/Quick/Count/CTA
+                Rectangle {
+                    vertical-stretch: 0;
+                    height: 224px;
+                    border-radius: 12px;
+                    background: #101822;
+                    border-width: 1px;
+                    border-color: #1e2b3a;
+
+                    HorizontalLayout {
+                        padding: 14px;
+                        spacing: 14px;
+
+                        // LEFT: Character Reference Image Dropzone (角色参考图 选填 · 1 张)
+                        VerticalLayout {
+                            width: 172px;
+                            spacing: 6px;
+
+                            HorizontalLayout {
+                                height: 18px;
+                                spacing: 6px;
+                                alignment: space-between;
+                                HorizontalLayout {
+                                    spacing: 5px;
+                                    alignment: start;
+                                    Text {
+                                        text: AppState.en ? "Character Ref" : "角色参考图";
+                                        color: #e2e8f0;
+                                        font-size: 12px;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                    }
+                                    Text {
+                                        text: AppState.en ? "1" : "1 张";
+                                        color: #64748b;
+                                        font-size: 10px;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                Rectangle {
+                                    width: 44px;
+                                    height: 18px;
+                                    border-radius: 5px;
+                                    background: paste-ref-touch.has-hover ? #1e3a32 : #111c26;
+                                    border-width: 1px;
+                                    border-color: paste-ref-touch.has-hover ? #10b98188 : #223042;
+                                    Text {
+                                        text: AppState.en ? "Paste" : "粘贴";
+                                        color: paste-ref-touch.has-hover ? #6ee7b7 : #94a3b8;
+                                        font-size: 10px;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                    paste-ref-touch := TouchArea {
+                                        mouse-cursor: pointer;
+                                        clicked => { AppState.spine-paste-concept-ref(); }
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                vertical-stretch: 1;
+                                border-radius: 10px;
+                                background: ref-drop.has-drag ? #102a24 : (ref-touch.has-hover ? #131f2d : #0c131b);
+                                border-width: ref-drop.has-drag ? 1.5px : 1px;
+                                border-color: ref-drop.has-drag ? #34d399 : (AppState.spine-concept-ref-name != "" ? #10b98188 : (ref-touch.has-hover ? #334155 : #223042));
+                                clip: true;
+
+                                ref-drop := DropArea {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    can-drop(event) => { return DragAction.copy; }
+                                    dropped(event) => {
+                                        return AppState.spine-drop-concept-ref(event.data)
+                                            ? DragAction.copy
+                                            : DragAction.none;
+                                    }
+                                }
+
+                                if AppState.spine-concept-ref-name == "": VerticalLayout {
+                                    alignment: center;
+                                    spacing: 6px;
+                                    padding: 10px;
+                                    HorizontalLayout {
+                                        alignment: center;
+                                        Image {
+                                            width: 24px;
+                                            height: 24px;
+                                            source: @image-url("../../assets/icons/image.svg");
+                                            colorize: #34d399;
+                                            image-fit: contain;
+                                        }
+                                    }
+                                    Text {
+                                        text: ref-drop.has-drag
+                                            ? (AppState.en ? "Release to upload" : "松开上传参考图")
+                                            : (AppState.en ? "Choose / Drop Image" : "点击或拖拽图片");
+                                        color: ref-drop.has-drag ? #6ee7b7 : #cbd5e1;
+                                        font-size: 12px;
+                                        font-weight: 600;
+                                        horizontal-alignment: center;
+                                    }
+                                    Text {
+                                        text: AppState.en ? "Drag & drop or Paste · PNG/JPG/WebP" : "支持拖拽或点右上角粘贴 · PNG/JPG";
+                                        color: #64748b;
+                                        font-size: 10px;
+                                        horizontal-alignment: center;
+                                        wrap: word-wrap;
+                                    }
+                                }
+
+                                if AppState.spine-concept-ref-name != "": Image {
+                                    x: 6px;
+                                    y: 6px;
+                                    width: parent.width - 12px;
+                                    height: parent.height - 32px;
+                                    source: AppState.spine-concept-ref-image;
+                                    image-fit: contain;
+                                }
+
+                                if AppState.spine-concept-ref-name != "": Rectangle {
+                                    y: parent.height - 24px;
+                                    width: parent.width;
+                                    height: 24px;
+                                    background: #0b1117e0;
+                                    Text {
+                                        x: 8px;
+                                        width: parent.width - 42px;
+                                        height: parent.height;
+                                        text: AppState.spine-concept-ref-name;
+                                        color: #cbd5e1;
+                                        font-size: 10px;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                    }
+                                }
+
+                                ref-touch := TouchArea {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    mouse-cursor: pointer;
+                                    clicked => { AppState.spine-upload-concept-ref(); }
+                                }
+
+                                if AppState.spine-concept-ref-name != "": Rectangle {
+                                    x: parent.width - 26px;
+                                    y: 6px;
+                                    width: 20px;
+                                    height: 20px;
+                                    border-radius: 5px;
+                                    background: #0b1117cc;
+                                    border-width: 1px;
+                                    border-color: #ef444466;
+                                    Text {
+                                        width: parent.width;
+                                        height: parent.height;
+                                        text: "×";
+                                        color: #fca5a5;
+                                        font-size: 12px;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                    TouchArea {
+                                        width: parent.width;
+                                        height: parent.height;
+                                        mouse-cursor: pointer;
+                                        clicked => { AppState.spine-clear-concept-ref(); }
+                                    }
+                                }
+                            }
+                        }
+
+                        // RIGHT: Name + Prompt + Template Hint & Quick Use + Count & Generate CTA
+                        VerticalLayout {
+                            horizontal-stretch: 1;
+                            spacing: 7px;
+
+                            Text {
+                                text: AppState.en ? "Asset Name" : "资源名称";
+                                color: #cbd5e1;
+                                font-size: 11px;
+                                font-weight: 600;
+                            }
+                            Rectangle {
+                                height: 32px;
+                                border-radius: 7px;
+                                background: #0c131b;
+                                border-width: 1px;
+                                border-color: #243244;
+                                TextInput {
+                                    x: 10px;
+                                    width: parent.width - 20px;
+                                    height: parent.height;
+                                    text <=> AppState.spine-resource-name-draft;
+                                    color: #f8fafc;
+                                    font-size: 12px;
+                                    font-weight: 500;
+                                    vertical-alignment: center;
+                                }
+                            }
+
+                            Text {
+                                text: AppState.en ? "Appearance & Style Description" : "形象与风格描述";
+                                color: #cbd5e1;
+                                font-size: 11px;
+                                font-weight: 600;
+                            }
+                            Rectangle {
+                                vertical-stretch: 1;
+                                border-radius: 8px;
+                                background: #0c131b;
+                                border-width: 1px;
+                                border-color: concept-prompt-input.has-focus ? #10b98188 : #243244;
+                                clip: true;
+
+                                concept-prompt-flick := Flickable {
+                                    x: 10px;
+                                    y: 6px;
+                                    width: parent.width - 46px;
+                                    height: parent.height - 12px;
+                                    viewport-width: self.width;
+                                    viewport-height: max(self.height, concept-prompt-input.preferred-height + 6px);
+                                    interactive: true;
+
+                                    concept-prompt-input := TextInput {
+                                        x: 0px;
+                                        y: 0px;
+                                        width: parent.width;
+                                        height: max(parent.height, self.preferred-height);
+                                        text <=> AppState.spine-concept-prompt;
+                                        color: #f1f5f9;
+                                        font-size: 12px;
+                                        single-line: false;
+                                        wrap: word-wrap;
+                                    }
+                                }
+                                if AppState.spine-concept-prompt == "": Text {
+                                    x: 10px;
+                                    y: 7px;
+                                    width: parent.width - 46px;
+                                    text: AppState.en
+                                        ? "e.g. Fantasy stylized warrior hero, ornate armor & glowing weapon, warm gold and emerald palette..."
+                                        : "本次生成任务要求:生成魔兽世界游戏风格的兽族游戏角色形象，配色突出色系（仅作用于当前 Spine 工作台）";
+                                    color: #64748b;
+                                    font-size: 11px;
+                                    wrap: word-wrap;
+                                }
+
+                                // Top-right Expand button (isolated to Spine Workbench prompt)
+                                Rectangle {
+                                    x: parent.width - 32px;
+                                    y: 6px;
+                                    width: 26px;
+                                    height: 26px;
+                                    border-radius: 6px;
+                                    background: concept-expand-touch.has-hover ? #132824 : #101822;
+                                    border-width: 1px;
+                                    border-color: concept-expand-touch.has-hover ? #10b981 : #243244;
+
+                                    Image {
+                                        x: 5px;
+                                        y: 5px;
+                                        width: 16px;
+                                        height: 16px;
+                                        source: @image-url("../../assets/icons/fit.svg");
+                                        colorize: concept-expand-touch.has-hover ? #34d399 : #94a3b8;
+                                        image-fit: contain;
+                                    }
+
+                                    concept-expand-touch := TouchArea {
+                                        width: parent.width;
+                                        height: parent.height;
+                                        mouse-cursor: pointer;
+                                        clicked => {
+                                            root.concept-prompt-expanded = true;
+                                            spine-expanded-prompt-input.focus();
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Prompt formula hint + 快捷使用 button (exact match to Image 2!)
+                            HorizontalLayout {
+                                height: 28px;
+                                spacing: 8px;
+                                alignment: start;
+                                Text {
+                                    horizontal-stretch: 1;
+                                    text: AppState.en
+                                        ? "Formula: Generate [game style] [race/class] character, palette [colors]"
+                                        : "本次生成任务要求:生成xxxx游戏风格的xxxx游戏角色形象，配色xxxxx;";
+                                    color: #64748b;
+                                    font-size: 11px;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                                SpineChip {
+                                    label: AppState.en ? "Quick Fill" : "快捷使用";
+                                    active: true;
+                                    clicked => { AppState.spine-apply-quick-prompt(); }
+                                }
+                            }
+
+                            // Bottom count selector (1 2 3 4) + Upload Art + Generate CTA
+                            HorizontalLayout {
+                                height: 32px;
+                                spacing: 6px;
+                                Text { text: AppState.en ? "Count" : "形象数量"; color: #94a3b8; font-size: 12px; vertical-alignment: center; }
+                                for n in [1, 2, 3, 4]: VerticalLayout {
+                                    alignment: center;
+                                    SpineChip {
+                                        label: n;
+                                        active: AppState.spine-concept-count == n;
+                                        clicked => { AppState.spine-set-concept-count(n); }
+                                    }
+                                }
+                                Rectangle { horizontal-stretch: 1; }
+                                SpineActionBtn {
+                                    label: AppState.en ? "Import Local Art" : "导入本地立绘";
+                                    disabled: AppState.spine-busy;
+                                    clicked => { AppState.spine-upload-local-concept(); }
+                                }
+                                SpineActionBtn {
+                                    label: AppState.en
+                                        ? "Generate " + AppState.spine-concept-count
+                                        : "生成 " + AppState.spine-concept-count + " 张形象";
+                                    primary: true;
+                                    disabled: AppState.spine-busy || AppState.spine-concept-prompt == "";
+                                    clicked => { AppState.spine-generate-concepts(); }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Middle Card: 我的作品 (exact match to Image 2!)
+                Rectangle {
+                    vertical-stretch: 1;
+                    border-radius: 12px;
+                    background: #101822;
+                    border-width: 1px;
+                    border-color: #1e2b3a;
+
+                    VerticalLayout {
+                        padding: 14px;
+                        spacing: 10px;
+
+                        HorizontalLayout {
+                            height: 20px;
+                            spacing: 10px;
+                            alignment: start;
+                            Text {
+                                text: AppState.en ? "My Works" : "我的作品";
+                                color: #f1f5f9;
+                                font-size: 13px;
+                                font-weight: 700;
+                                vertical-alignment: center;
+                            }
+                            Text {
+                                text: AppState.en
+                                    ? "Works under this template — pick one to generate parts or calibrate."
+                                    : "此模板下的作品，选择后生成部件或进入校准";
+                                color: #64748b;
+                                font-size: 11px;
+                                vertical-alignment: center;
+                                overflow: elide;
+                            }
+                        }
+
+                        HorizontalLayout {
+                            vertical-stretch: 1;
+                            spacing: 10px;
+
+                            if AppState.spine-candidates.length == 0: Rectangle {
+                                horizontal-stretch: 1;
+                                border-radius: 10px;
+                                background: #0c131b;
+                                border-width: 1px;
+                                border-color: #1a2634;
+
+                                VerticalLayout {
+                                    alignment: center;
+                                    spacing: 6px;
+                                    HorizontalLayout {
+                                        alignment: center;
+                                        Image {
+                                            width: 26px;
+                                            height: 26px;
+                                            source: @image-url("../../assets/icons/image.svg");
+                                            colorize: #34d399;
+                                            image-fit: contain;
+                                        }
+                                    }
+                                    Text {
+                                        text: AppState.en ? "No Works Yet" : "暂无作品";
+                                        color: #cbd5e1;
+                                        font-size: 13px;
+                                        font-weight: 600;
+                                        horizontal-alignment: center;
+                                    }
+                                    Text {
+                                        text: AppState.en
+                                            ? "Enter a character description above and click Generate, or import local artwork."
+                                            : "填写形象描述后点击生成，或点击「导入本地立绘」。";
+                                        color: #64748b;
+                                        font-size: 11px;
+                                        horizontal-alignment: center;
+                                    }
+                                }
+                            }
+
+                            for cand in AppState.spine-candidates: Rectangle {
+                                horizontal-stretch: 1;
+                                border-radius: 10px;
+                                background: #0c131b;
+                                border-width: cand.selected ? 2px : 1px;
+                                border-color: cand.selected ? #10b981 : #243244;
+                                clip: true;
+
+                                Image {
+                                    x: 6px;
+                                    y: 6px;
+                                    width: parent.width - 12px;
+                                    height: parent.height - 12px;
+                                    source: cand.preview-image;
+                                    image-fit: contain;
+                                }
+                                TouchArea {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    mouse-cursor: pointer;
+                                    clicked => { AppState.spine-select-candidate(cand.id); }
+                                }
+                                if cand.selected: Rectangle {
+                                    x: 8px;
+                                    y: 8px;
+                                    width: 48px;
+                                    height: 20px;
+                                    border-radius: 6px;
+                                    background: #10b981;
+                                    Text {
+                                        width: parent.width;
+                                        height: parent.height;
+                                        text: AppState.en ? "Picked" : "已选定";
+                                        color: #042f2e;
+                                        font-size: 10px;
+                                        font-weight: 700;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                }
+                                Rectangle {
+                                    x: parent.width - 26px;
+                                    y: 8px;
+                                    width: 20px;
+                                    height: 20px;
+                                    border-radius: 5px;
+                                    background: #0b1117cc;
+                                    border-width: 1px;
+                                    border-color: #334155;
+                                    Text {
+                                        width: parent.width;
+                                        height: parent.height;
+                                        text: "×";
+                                        color: #94a3b8;
+                                        font-size: 12px;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                    TouchArea {
+                                        width: parent.width;
+                                        height: parent.height;
+                                        mouse-cursor: pointer;
+                                        clicked => { AppState.spine-delete-candidate(cand.id); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // Bottom Next Step Bar (exact match to Image 2!)
+                Rectangle {
+                    height: 54px;
+                    border-radius: 12px;
+                    background: #101822;
+                    border-width: 1px;
+                    border-color: #1e2b3a;
+
+                    HorizontalLayout {
+                        padding-left: 16px;
+                        padding-right: 16px;
+                        spacing: 12px;
+                        alignment: space-between;
+
+                        VerticalLayout {
+                            alignment: center;
+                            spacing: 2px;
+                            Text {
+                                text: AppState.en ? "Next: Generate Full Parts Atlas" : "下一步：生成整套部件";
+                                color: #f8fafc;
+                                font-size: 13px;
+                                font-weight: 700;
+                            }
+                            Text {
+                                text: AppState.spine-busy
+                                    ? (AppState.spine-busy-phase + " (" + AppState.spine-busy-progress + "%)")
+                                    : (AppState.spine-selected-candidate-id == ""
+                                        ? (AppState.en ? "Select a work above first." : "请先选择一个作品。")
+                                        : (AppState.en ? "Work selected — ready to segment & rig onto Spine skeleton." : "已选定作品，点击右侧按钮生成整套拆件并自动装配到骨骼。"));
+                                color: AppState.spine-busy ? #34d399 : #64748b;
+                                font-size: 11px;
+                                overflow: elide;
+                            }
+                        }
+
+                        VerticalLayout {
+                            alignment: center;
+                            HorizontalLayout {
+                                spacing: 8px;
+                                alignment: end;
+                                if AppState.spine-busy: SpineActionBtn {
+                                    label: AppState.en ? "Cancel" : "停止";
+                                    danger: true;
+                                    clicked => { AppState.spine-cancel-active-job(); }
+                                }
+                                SpineActionBtn {
+                                    label: AppState.en ? "Generate Parts" : "生成部件";
+                                    primary: true;
+                                    disabled: AppState.spine-busy || AppState.spine-selected-candidate-id == "";
+                                    clicked => { AppState.spine-generate-parts-atlas(); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // =====================================================================
+        // SUBVIEW 3: CALIBRATE (Dual Synced Stages + Full Phase 2 & 3 Toolbar)
+        // =====================================================================
+        if AppState.spine-subview == "calibrate": VerticalLayout {
+            vertical-stretch: 1;
+            spacing: 10px;
+
+            // Top Action Bar
+            Rectangle {
+                height: 46px;
+                border-radius: 10px;
+                background: #101822;
+                border-width: 1px;
+                border-color: #1e2b3a;
+
+                HorizontalLayout {
+                    padding-left: 10px;
+                    padding-right: 10px;
+                    spacing: 8px;
+                    alignment: space-between;
+
+                    VerticalLayout {
+                        alignment: center;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            alignment: start;
+                            SpineActionBtn {
+                                label: AppState.en ? "← Home" : "← 返回首页";
+                                clicked => { AppState.spine-back-to-home(); }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                Rectangle {
+                                    width: 170px;
+                                    height: 30px;
+                                    border-radius: 7px;
+                                    background: #0c131b;
+                                    border-width: 1px;
+                                    border-color: #243244;
+                                    TextInput {
+                                        x: 8px;
+                                        width: parent.width - 16px;
+                                        height: parent.height;
+                                        text <=> AppState.spine-active-resource-name;
+                                        color: #f8fafc;
+                                        font-size: 12px;
+                                        font-weight: 600;
+                                        vertical-alignment: center;
+                                        accepted => { AppState.spine-rename-active-resource(self.text); }
+                                    }
+                                }
+                            }
+                            VerticalLayout {
+                                alignment: center;
+                                SpineChip {
+                                    label: AppState.spine-active-resource-status == "completed"
+                                        ? (AppState.en ? "Completed" : "已完成设置")
+                                        : (AppState.en ? "Mark Done" : "设置完成");
+                                    active: AppState.spine-active-resource-status == "completed";
+                                    clicked => { AppState.spine-toggle-active-resource-completed(); }
+                                }
+                            }
+                        }
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+                        HorizontalLayout {
+                            spacing: 6px;
+                            alignment: end;
+                            SpineActionBtn {
+                                label: AppState.en ? "Concept" : "更换形象";
+                                clicked => { AppState.spine-open-generate-view(); }
+                            }
+                            SpineActionBtn {
+                                label: AppState.en ? "Rework" : "部件返工";
+                                clicked => { AppState.spine-open-rework-dialog(); }
+                            }
+                            SpineActionBtn {
+                                label: AppState.en ? "Detail Edit" : "调整细节";
+                                accent-outline: true;
+                                clicked => { AppState.spine-open-detail-editor(); }
+                            }
+                            SpineActionBtn {
+                                label: AppState.en ? "Variants" : "新增款式";
+                                clicked => { AppState.spine-open-variant-dialog(); }
+                            }
+                            SpineActionBtn {
+                                label: AppState.en ? "Export" : "导出 Spine 包";
+                                primary: true;
+                                clicked => { AppState.spine-open-export-dialog(); }
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Synchronized Playback Bar (with unified Animation Dropdown)
+            HorizontalLayout {
+                height: 34px;
+                spacing: 8px;
+                alignment: start;
+
+                Rectangle {
+                    width: 250px;
+                    height: 34px;
+                    SpineAnimControlBar { show-label: true; }
+                }
+                Text {
+                    text: (AppState.en ? "Synced · " : "两侧同步 · ") + AppState.spine-zoom-percent + "%";
+                    color: #94a3b8;
+                    font-size: 12px;
+                    vertical-alignment: center;
+                }
+                SpineActionBtn {
+                    label: AppState.en ? "Reset View" : "复位";
+                    clicked => { AppState.spine-reset-view(); }
+                }
+                Rectangle { horizontal-stretch: 1; }
+                if AppState.spine-busy: Text {
+                    text: AppState.spine-busy-phase + " (" + AppState.spine-busy-progress + "%)";
+                    color: #34d399;
+                    font-size: 12px;
+                    vertical-alignment: center;
+                }
+            }
+
+            // Dual Synced Checkerboard Stages + Right Part Inspector
+            HorizontalLayout {
+                vertical-stretch: 1;
+                spacing: 10px;
+
+                SpinePreviewCanvas {
+                    horizontal-stretch: 38;
+                    frame: AppState.spine-template-preview-frame;
+                    side-id: "template";
+                    title: AppState.en ? "Template Animation" : "模板动画";
+                    show-zoom-bar: false;
+                }
+
+                SpinePreviewCanvas {
+                    horizontal-stretch: 38;
+                    frame: AppState.spine-resource-preview-frame;
+                    side-id: "resource";
+                    title: AppState.en ? "Current Asset Animation" : "当前资源动画";
+                    show-zoom-bar: true;
+                    show-slot-hud: true;
+                }
+
+                // Right Slot Calibration Inspector
+                Rectangle {
+                    width: 268px;
+                    background: #101822;
+                    border-radius: 10px;
+                    border-width: 1px;
+                    border-color: #1e2b3a;
+
+                    VerticalLayout {
+                        padding: 10px;
+                        spacing: 8px;
+
+                        Text {
+                            text: AppState.en ? "Selected Part Calibration" : "选中部件校准";
+                            color: #f8fafc;
+                            font-size: 13px;
+                            font-weight: 700;
+                        }
+
+                        if AppState.spine-selected-slot-name == "": Text {
+                            text: AppState.en
+                                ? "Click any part on either preview canvas or choose from the slot list below."
+                                : "点击左侧/右侧画布任意部位，或在下方部件列表中选择 Slot 进行校准。";
+                            color: #64748b;
+                            font-size: 11px;
+                            wrap: word-wrap;
+                        }
+
+                        if AppState.spine-selected-slot-name != "": Rectangle {
+                            vertical-stretch: 0;
+                            border-radius: 8px;
+                            background: #0c131b;
+                            border-width: 1px;
+                            border-color: #223042;
+
+                            VerticalLayout {
+                                padding: 8px;
+                                spacing: 6px;
+
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    Text {
+                                        horizontal-stretch: 1;
+                                        text: AppState.spine-selected-slot-name;
+                                        color: #38bdf8;
+                                        font-size: 13px;
+                                        font-weight: 700;
+                                        overflow: elide;
+                                    }
+                                    Rectangle {
+                                        width: 68px;
+                                        height: 20px;
+                                        border-radius: 5px;
+                                        background: AppState.spine-selected-slot-fit-score >= 72 ? #10b98126 : #f59e0b26;
+                                        Text {
+                                            width: parent.width;
+                                            height: parent.height;
+                                            text: AppState.spine-selected-slot-fit-score + " "
+                                                + (AppState.spine-selected-slot-fit-score >= 72
+                                                    ? (AppState.en ? "Fit" : "适合")
+                                                    : (AppState.en ? "Adjust" : "待调"));
+                                            color: AppState.spine-selected-slot-fit-score >= 72 ? #34d399 : #fbbf24;
+                                            font-size: 10px;
+                                            font-weight: 700;
+                                            horizontal-alignment: center;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                }
+
+                                Text {
+                                    text: (AppState.en ? "Status: " : "状态：") + AppState.spine-selected-slot-status
+                                        + "  ·  " + AppState.spine-selected-slot-size;
+                                    color: #94a3b8;
+                                    font-size: 11px;
+                                    overflow: elide;
+                                }
+
+                                if abs(AppState.spine-selected-slot-suggested-rotation) > 0.5: SpineActionBtn {
+                                    label: (AppState.en ? "Apply suggested " : "一键采用 ")
+                                        + round(AppState.spine-selected-slot-suggested-rotation) + "°";
+                                    primary: true;
+                                    clicked => { AppState.spine-apply-suggested-rotation(); }
+                                }
+
+                                HorizontalLayout {
+                                    spacing: 4px;
+                                    SpineChip { label: "←"; clicked => { AppState.spine-nudge-selected-slot(-4, 0); } }
+                                    SpineChip { label: "→"; clicked => { AppState.spine-nudge-selected-slot(4, 0); } }
+                                    SpineChip { label: "↑"; clicked => { AppState.spine-nudge-selected-slot(0, 4); } }
+                                    SpineChip { label: "↓"; clicked => { AppState.spine-nudge-selected-slot(0, -4); } }
+                                }
+                                HorizontalLayout {
+                                    spacing: 4px;
+                                    SpineChip { label: "-5°"; clicked => { AppState.spine-rotate-selected-slot(-5); } }
+                                    SpineChip { label: "+5°"; clicked => { AppState.spine-rotate-selected-slot(5); } }
+                                    SpineChip { label: "-5%"; clicked => { AppState.spine-scale-selected-slot(-0.05); } }
+                                    SpineChip { label: "+5%"; clicked => { AppState.spine-scale-selected-slot(0.05); } }
+                                }
+                                HorizontalLayout {
+                                    spacing: 4px;
+                                    SpineChip { label: AppState.en ? "Flip H" : "水平镜像"; clicked => { AppState.spine-flip-selected-slot(true); } }
+                                    SpineChip { label: AppState.en ? "Flip V" : "垂直镜像"; clicked => { AppState.spine-flip-selected-slot(false); } }
+                                    SpineChip {
+                                        label: AppState.spine-selected-slot-hidden ? (AppState.en ? "Show" : "显示") : (AppState.en ? "Hide" : "隐藏");
+                                        clicked => { AppState.spine-toggle-hide-selected-slot(); }
+                                    }
+                                }
+                                HorizontalLayout {
+                                    spacing: 4px;
+                                    SpineChip {
+                                        label: AppState.en ? "Segment" : "原图分割";
+                                        active: true;
+                                        clicked => { AppState.spine-open-segment-editor(); }
+                                    }
+                                    SpineChip {
+                                        label: AppState.en ? "Replace" : "换PNG";
+                                        clicked => { AppState.spine-replace-selected-slot-png(); }
+                                    }
+                                    SpineChip {
+                                        label: AppState.en ? "Reset" : "重置";
+                                        clicked => { AppState.spine-reset-selected-slot(); }
+                                    }
+                                }
+                            }
+                        }
+
+                        Text {
+                            text: (AppState.en ? "All Slots (" : "全部部件（") + AppState.spine-slots.length + (AppState.en ? ")" : "）");
+                            color: #94a3b8;
+                            font-size: 11px;
+                            font-weight: 600;
+                        }
+
+                        Flickable {
+                            vertical-stretch: 1;
+                            viewport-height: max(self.height, AppState.spine-slots.length * 34px);
+                            for slot[idx] in AppState.spine-slots: Rectangle {
+                                y: idx * 34px;
+                                width: parent.width;
+                                height: 30px;
+                                border-radius: 6px;
+                                background: slot.selected ? #10b98126 : #0c131b;
+                                border-width: 1px;
+                                border-color: slot.selected ? #10b981 : #1e2b3a;
+
+                                Text {
+                                    x: 8px;
+                                    width: parent.width - 78px;
+                                    height: parent.height;
+                                    text: slot.name + (slot.hidden ? (AppState.en ? " [Hidden]" : " [隐]") : "");
+                                    color: slot.selected ? #34d399 : (slot.hidden ? #64748b : #e2e8f0);
+                                    font-size: 11px;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                                Text {
+                                    x: parent.width - 66px;
+                                    width: 58px;
+                                    height: parent.height;
+                                    text: slot.fit-score > 0 ? slot.fit-score + (AppState.en ? "pt" : "分") : slot.match-status;
+                                    color: slot.fit-score >= 72 ? #34d399 : #fbbf24;
+                                    font-size: 10px;
+                                    horizontal-alignment: right;
+                                    vertical-alignment: center;
+                                }
+                                TouchArea {
+                                    width: parent.width;
+                                    height: parent.height;
+                                    mouse-cursor: pointer;
+                                    clicked => { AppState.spine-select-slot(slot.name); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // =========================================================================
+    // FLOATING ANIMATION DROPDOWN OVERLAY (Matches Tooliva Image 3!)
+    // =========================================================================
+    if AppState.spine-anim-dropdown-open: Rectangle {
+        width: parent.width;
+        height: parent.height;
+        background: transparent;
+
+        TouchArea {
+            width: parent.width;
+            height: parent.height;
+            clicked => { AppState.spine-anim-dropdown-open = false; }
+        }
+
+        Rectangle {
+            x: AppState.spine-subview == "home"
+                ? (parent.width * 0.56)
+                : (AppState.spine-subview == "generate" ? 78px : 78px);
+            y: AppState.spine-subview == "calibrate"
+                ? 170px
+                : max(120px, parent.height - (AppState.spine-animation-names.length * 34px + 68px));
+            width: 240px;
+            height: min(300px, AppState.spine-animation-names.length * 34px + 12px);
+            border-radius: 10px;
+            background: #141d28;
+            border-width: 1px;
+            border-color: #10b98188;
+            drop-shadow-blur: 18px;
+            drop-shadow-color: #00000099;
+
+            Flickable {
+                x: 6px;
+                y: 6px;
+                width: parent.width - 12px;
+                height: parent.height - 12px;
+                viewport-height: AppState.spine-animation-names.length * 34px;
+
+                for anim-name[idx] in AppState.spine-animation-names: Rectangle {
+                    y: idx * 34px;
+                    width: parent.width;
+                    height: 32px;
+                    border-radius: 6px;
+                    background: AppState.spine-selected-animation == anim-name
+                        ? #cbd5e1
+                        : (anim-touch.has-hover ? #1e2d3f : transparent);
+
+                    Text {
+                        x: 12px;
+                        width: parent.width - 24px;
+                        height: parent.height;
+                        text: anim-name;
+                        color: AppState.spine-selected-animation == anim-name ? #0f172a : #e2e8f0;
+                        font-size: 13px;
+                        font-weight: AppState.spine-selected-animation == anim-name ? 700 : 400;
+                        vertical-alignment: center;
+                    }
+                    anim-touch := TouchArea {
+                        width: parent.width;
+                        height: parent.height;
+                        mouse-cursor: pointer;
+                        clicked => {
+                            AppState.spine-anim-dropdown-open = false;
+                            AppState.spine-select-animation(anim-name);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // =========================================================================
+    // MODAL 1: DETAIL / STYLE PRECISION EDITOR (调整细节 / 调整款式 + Warp)
+    // =========================================================================
+    if AppState.spine-detail-open: Rectangle {
+        width: parent.width;
+        height: parent.height;
+        background: #000000a6;
+        TouchArea { width: parent.width; height: parent.height; clicked => { AppState.spine-detail-open = false; } }
+
+        Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: min(980px, parent.width - 36px);
+            height: min(650px, parent.height - 36px);
+            border-radius: 14px;
+            background: #101822;
+            border-width: 1px;
+            border-color: #243447;
+
+            TouchArea { width: parent.width; height: parent.height; }
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 10px;
+
+                // Top bar: Title + Layer toggle + Opacity + Undo/Redo + Close
+                HorizontalLayout {
+                    height: 34px;
+                    spacing: 8px;
+
+                    Text {
+                        text: (AppState.en ? "Detail Calibration · " : "调整细节 · ") + AppState.spine-selected-slot-name;
+                        color: #f8fafc;
+                        font-size: 15px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                    SpineChip { label: AppState.en ? "Template" : "模板"; active: AppState.spine-detail-layer == "template"; clicked => { AppState.spine-set-detail-layer("template"); } }
+                    SpineChip { label: AppState.en ? "Resource" : "新资源"; active: AppState.spine-detail-layer == "resource"; clicked => { AppState.spine-set-detail-layer("resource"); } }
+                    SpineChip { label: AppState.en ? "Overlay" : "叠加对比"; active: AppState.spine-detail-layer == "overlay"; clicked => { AppState.spine-set-detail-layer("overlay"); } }
+
+                    if AppState.spine-detail-layer == "overlay": HorizontalLayout {
+                        spacing: 4px;
+                        Text { text: AppState.en ? "Ref%" : "模板透明度"; color: #94a3b8; font-size: 11px; vertical-alignment: center; }
+                        for pct in [20, 45, 75]: SpineChip {
+                            label: pct + "%";
+                            active: AppState.spine-detail-template-opacity == pct;
+                            clicked => { AppState.spine-set-detail-template-opacity(pct); }
+                        }
+                    }
+
+                    Rectangle { horizontal-stretch: 1; }
+                    SpineChip { label: AppState.en ? "Undo" : "撤销"; disabled: !AppState.spine-detail-can-undo; clicked => { AppState.spine-detail-undo(); } }
+                    SpineChip { label: AppState.en ? "Redo" : "重做"; disabled: !AppState.spine-detail-can-redo; clicked => { AppState.spine-detail-redo(); } }
+                    DialogCloseButton { clicked => { AppState.spine-detail-open = false; } }
+                }
+
+                // Body: Left Composite Stage + Right Precision Inspector
+                HorizontalLayout {
+                    vertical-stretch: 1;
+                    spacing: 12px;
+
+                    SpinePreviewCanvas {
+                        horizontal-stretch: 58;
+                        frame: AppState.spine-detail-frame;
+                        side-id: "resource";
+                        title: AppState.spine-detail-transform-summary;
+                        show-zoom-bar: true;
+                    }
+
+                    Rectangle {
+                        width: 340px;
+                        border-radius: 10px;
+                        background: #0c131b;
+                        border-width: 1px;
+                        border-color: #1e2b3a;
+
+                        VerticalLayout {
+                            padding: 12px;
+                            spacing: 10px;
+
+                            // Mode switch: Transform vs Warp
+                            HorizontalLayout {
+                                height: 28px;
+                                spacing: 6px;
+                                SpineChip { label: AppState.en ? "Transform" : "变换 (Transform)"; active: AppState.spine-detail-mode == "transform"; clicked => { AppState.spine-detail-mode = "transform"; } }
+                                SpineChip { label: AppState.en ? "Warp Mesh" : "Warp 局部变形"; active: AppState.spine-detail-mode == "warp"; clicked => { AppState.spine-detail-mode = "warp"; } }
+                            }
+
+                            // Transform controls
+                            if AppState.spine-detail-mode == "transform": VerticalLayout {
+                                spacing: 6px;
+                                HorizontalLayout {
+                                    spacing: 4px;
+                                    Text { width: 42px; text: AppState.en ? "Move" : "平移"; color: #94a3b8; font-size: 11px; vertical-alignment: center; }
+                                    SpineChip { label: "←4"; clicked => { AppState.spine-nudge-selected-slot(-4, 0); } }
+                                    SpineChip { label: "←1"; clicked => { AppState.spine-nudge-selected-slot(-1, 0); } }
+                                    SpineChip { label: "→1"; clicked => { AppState.spine-nudge-selected-slot(1, 0); } }
+                                    SpineChip { label: "→4"; clicked => { AppState.spine-nudge-selected-slot(4, 0); } }
+                                }
+                                HorizontalLayout {
+                                    spacing: 4px;
+                                    Text { width: 42px; text: "Y"; color: #94a3b8; font-size: 11px; vertical-alignment: center; }
+                                    SpineChip { label: "↑4"; clicked => { AppState.spine-nudge-selected-slot(0, 4); } }
+                                    SpineChip { label: "↑1"; clicked => { AppState.spine-nudge-selected-slot(0, 1); } }
+                                    SpineChip { label: "↓1"; clicked => { AppState.spine-nudge-selected-slot(0, -1); } }
+                                    SpineChip { label: "↓4"; clicked => { AppState.spine-nudge-selected-slot(0, -4); } }
+                                }
+                                HorizontalLayout {
+                                    spacing: 4px;
+                                    Text { width: 42px; text: AppState.en ? "Rot" : "旋转"; color: #94a3b8; font-size: 11px; vertical-alignment: center; }
+                                    SpineChip { label: "-15°"; clicked => { AppState.spine-rotate-selected-slot(-15); } }
+                                    SpineChip { label: "-2°"; clicked => { AppState.spine-rotate-selected-slot(-2); } }
+                                    SpineChip { label: "+2°"; clicked => { AppState.spine-rotate-selected-slot(2); } }
+                                    SpineChip { label: "+15°"; clicked => { AppState.spine-rotate-selected-slot(15); } }
+                                }
+                                HorizontalLayout {
+                                    spacing: 4px;
+                                    Text { width: 42px; text: AppState.en ? "Scale" : "缩放"; color: #94a3b8; font-size: 11px; vertical-alignment: center; }
+                                    SpineChip { label: "-10%"; clicked => { AppState.spine-scale-selected-slot(-0.10); } }
+                                    SpineChip { label: "-2%"; clicked => { AppState.spine-scale-selected-slot(-0.02); } }
+                                    SpineChip { label: "+2%"; clicked => { AppState.spine-scale-selected-slot(0.02); } }
+                                    SpineChip { label: "+10%"; clicked => { AppState.spine-scale-selected-slot(0.10); } }
+                                }
+                            }
+
+                            // Warp 4-corner mesh controls
+                            if AppState.spine-detail-mode == "warp": VerticalLayout {
+                                spacing: 6px;
+                                Text {
+                                    text: AppState.en ? "Select corner & nudge 4×4 bilinear Warp mesh:" : "选择控制角点并微调 4×4 双线性 Warp 网格：";
+                                    color: #94a3b8;
+                                    font-size: 11px;
+                                }
+                                HorizontalLayout {
+                                    spacing: 4px;
+                                    SpineChip { label: AppState.en ? "TL" : "左上"; active: AppState.spine-detail-warp-corner == 0; clicked => { AppState.spine-detail-warp-corner = 0; } }
+                                    SpineChip { label: AppState.en ? "TR" : "右上"; active: AppState.spine-detail-warp-corner == 1; clicked => { AppState.spine-detail-warp-corner = 1; } }
+                                    SpineChip { label: AppState.en ? "BR" : "右下"; active: AppState.spine-detail-warp-corner == 2; clicked => { AppState.spine-detail-warp-corner = 2; } }
+                                    SpineChip { label: AppState.en ? "BL" : "左下"; active: AppState.spine-detail-warp-corner == 3; clicked => { AppState.spine-detail-warp-corner = 3; } }
+                                }
+                                HorizontalLayout {
+                                    spacing: 4px;
+                                    SpineChip { label: "←6"; clicked => { AppState.spine-nudge-warp-corner(AppState.spine-detail-warp-corner, -6, 0); } }
+                                    SpineChip { label: "→6"; clicked => { AppState.spine-nudge-warp-corner(AppState.spine-detail-warp-corner, 6, 0); } }
+                                    SpineChip { label: "↑6"; clicked => { AppState.spine-nudge-warp-corner(AppState.spine-detail-warp-corner, 0, 6); } }
+                                    SpineChip { label: "↓6"; clicked => { AppState.spine-nudge-warp-corner(AppState.spine-detail-warp-corner, 0, -6); } }
+                                    SpineChip { label: AppState.en ? "Clear" : "重置Warp"; clicked => { AppState.spine-reset-warp(); } }
+                                }
+                            }
+
+                            // Side-by-side thumbnail comparison (Template vs Current Resource)
+                            HorizontalLayout {
+                                height: 114px;
+                                spacing: 8px;
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                    border-radius: 8px;
+                                    background: #131c28;
+                                    border-width: 1px;
+                                    border-color: #243244;
+                                    Image { x: 4px; y: 4px; width: parent.width - 8px; height: parent.height - 24px; source: AppState.spine-detail-tpl-thumb; image-fit: contain; }
+                                    Text { y: parent.height - 19px; width: parent.width; text: AppState.en ? "Template Part" : "模板原部位"; color: #94a3b8; font-size: 10px; horizontal-alignment: center; }
+                                }
+                                Rectangle {
+                                    horizontal-stretch: 1;
+                                    border-radius: 8px;
+                                    background: #131c28;
+                                    border-width: 1px;
+                                    border-color: #10b98166;
+                                    Image { x: 4px; y: 4px; width: parent.width - 8px; height: parent.height - 24px; source: AppState.spine-detail-res-thumb; image-fit: contain; }
+                                    Text { y: parent.height - 19px; width: parent.width; text: AppState.en ? "Current Reskin" : "新资源 · 当前编辑"; color: #34d399; font-size: 10px; horizontal-alignment: center; }
+                                }
+                            }
+
+                            // AI Fit Score + Quick Tool Actions
+                            Rectangle {
+                                height: 64px;
+                                border-radius: 8px;
+                                background: #131c28;
+                                border-width: 1px;
+                                border-color: #243244;
+                                VerticalLayout {
+                                    padding: 8px;
+                                    spacing: 4px;
+                                    HorizontalLayout {
+                                        alignment: space-between;
+                                        Text {
+                                            text: (AppState.en ? "AI Fit Score: " : "AI 适配评分：") + AppState.spine-selected-slot-fit-score + (AppState.en ? "pt" : " 分");
+                                            color: AppState.spine-selected-slot-fit-score >= 72 ? #34d399 : #fbbf24;
+                                            font-size: 12px;
+                                            font-weight: 700;
+                                        }
+                                        SpineChip {
+                                            label: AppState.en ? "Re-score" : "重新评估";
+                                            clicked => { AppState.spine-recompute-selected-slot-fit(); }
+                                        }
+                                    }
+                                    if abs(AppState.spine-selected-slot-suggested-rotation) > 0.5: SpineChip {
+                                        label: (AppState.en ? "Apply Suggested " : "一键采用 ") + round(AppState.spine-selected-slot-suggested-rotation) + "°";
+                                        active: true;
+                                        clicked => { AppState.spine-apply-suggested-rotation(); }
+                                    }
+                                }
+                            }
+
+                            // Quick actions row 1 & 2
+                            HorizontalLayout {
+                                spacing: 6px;
+                                SpineChip { label: AppState.en ? "Download PNG" : "下载原图"; clicked => { AppState.spine-download-selected-slot-png(); } }
+                                SpineChip { label: AppState.en ? "Flip H" : "水平镜像"; clicked => { AppState.spine-flip-selected-slot(true); } }
+                                SpineChip { label: AppState.en ? "Flip V" : "垂直镜像"; clicked => { AppState.spine-flip-selected-slot(false); } }
+                            }
+                            HorizontalLayout {
+                                spacing: 6px;
+                                SpineChip { label: AppState.en ? "Segment Sheet" : "原图分割/指定"; active: true; clicked => { AppState.spine-open-segment-editor(); } }
+                                SpineChip { label: AppState.en ? "Rework" : "部件返工"; clicked => { AppState.spine-detail-open = false; AppState.spine-open-rework-dialog(); } }
+                                SpineChip { label: AppState.en ? "Variants" : "新增款式"; clicked => { AppState.spine-detail-open = false; AppState.spine-open-variant-dialog(); } }
+                            }
+
+                            Rectangle { vertical-stretch: 1; }
+
+                            HorizontalLayout {
+                                height: 32px;
+                                spacing: 8px;
+                                alignment: end;
+                                SpineActionBtn { label: AppState.en ? "Reset" : "重置"; danger: true; clicked => { AppState.spine-reset-selected-slot(); } }
+                                SpineActionBtn { label: AppState.en ? "Save & Close" : "保存并使用"; primary: true; clicked => { AppState.spine-detail-open = false; } }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // =========================================================================
+    // MODAL 2: RAW SHEET SEGMENTATION & PEN CUTOUT (原图分割与指定)
+    // =========================================================================
+    if AppState.spine-segment-open: Rectangle {
+        width: parent.width;
+        height: parent.height;
+        background: #000000b2;
+        TouchArea { width: parent.width; height: parent.height; clicked => { AppState.spine-segment-open = false; } }
+
+        Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: min(920px, parent.width - 40px);
+            height: min(600px, parent.height - 40px);
+            border-radius: 14px;
+            background: #101822;
+            border-width: 1px;
+            border-color: #243447;
+
+            TouchArea { width: parent.width; height: parent.height; }
+
+            VerticalLayout {
+                padding: 16px;
+                spacing: 10px;
+
+                HorizontalLayout {
+                    height: 32px;
+                    spacing: 8px;
+                    Text {
+                        text: (AppState.en ? "Segment & Assign · " : "原图分割与指定 · ") + AppState.spine-selected-slot-name;
+                        color: #f8fafc;
+                        font-size: 15px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                    SpineChip { label: AppState.en ? "Pick Fragments" : "选择碎片"; active: AppState.spine-segment-mode == "islands"; clicked => { AppState.spine-segment-mode = "islands"; } }
+                    SpineChip { label: AppState.en ? "Pen Polygon" : "钢笔选区"; active: AppState.spine-segment-mode == "pen"; clicked => { AppState.spine-segment-mode = "pen"; } }
+                    SpineActionBtn { label: AppState.en ? "Load Sheet" : "导入本地图集"; clicked => { AppState.spine-segment-load-local-sheet(); } }
+                    Rectangle { horizontal-stretch: 1; }
+                    DialogCloseButton { clicked => { AppState.spine-segment-open = false; } }
+                }
+
+                HorizontalLayout {
+                    vertical-stretch: 1;
+                    spacing: 12px;
+
+                    Rectangle {
+                        horizontal-stretch: 68;
+                        border-radius: 10px;
+                        background: #0c131b;
+                        border-width: 1px;
+                        border-color: #1e2b3a;
+                        clip: true;
+
+                        Image {
+                            width: parent.width;
+                            height: parent.height;
+                            source: AppState.spine-segment-frame;
+                            image-fit: contain;
+                        }
+                        TouchArea {
+                            width: parent.width;
+                            height: parent.height;
+                            mouse-cursor: crosshair;
+                            clicked => {
+                                AppState.spine-segment-click-canvas(
+                                    self.mouse-x / 1px,
+                                    self.mouse-y / 1px,
+                                    max(1.0, self.width / 1px),
+                                    max(1.0, self.height / 1px),
+                                );
+                            }
+                        }
+                    }
+
+                    Rectangle {
+                        width: 248px;
+                        border-radius: 10px;
+                        background: #0c131b;
+                        border-width: 1px;
+                        border-color: #1e2b3a;
+
+                        VerticalLayout {
+                            padding: 10px;
+                            spacing: 8px;
+
+                            if AppState.spine-segment-mode == "islands": Text {
+                                text: (AppState.en ? "Click fragments to select/merge (" : "点击碎片点选或合并（已选 ")
+                                    + AppState.spine-segment-selected-count
+                                    + (AppState.en ? " selected)" : "）");
+                                color: #cbd5e1;
+                                font-size: 11px;
+                                wrap: word-wrap;
+                            }
+                            if AppState.spine-segment-mode == "pen": VerticalLayout {
+                                spacing: 6px;
+                                Text {
+                                    text: (AppState.en ? "Click on canvas to place polygon vertices (" : "在左侧画布逐点绘制闭合多边形选区（节点 ")
+                                        + AppState.spine-segment-pen-count + ")";
+                                    color: #cbd5e1;
+                                    font-size: 11px;
+                                    wrap: word-wrap;
+                                }
+                                HorizontalLayout {
+                                    spacing: 6px;
+                                    SpineChip { label: AppState.en ? "Undo Pt" : "撤销节点"; clicked => { AppState.spine-segment-undo-pen(); } }
+                                    SpineChip { label: AppState.en ? "Clear" : "清空选区"; clicked => { AppState.spine-segment-clear-pen(); } }
+                                }
+                            }
+
+                            Flickable {
+                                vertical-stretch: 1;
+                                viewport-height: max(self.height, AppState.spine-segment-islands.length * 36px);
+                                for isl[idx] in AppState.spine-segment-islands: Rectangle {
+                                    y: idx * 36px;
+                                    width: parent.width;
+                                    height: 30px;
+                                    border-radius: 6px;
+                                    background: isl.selected ? #10b9812c : #131c28;
+                                    border-width: 1px;
+                                    border-color: isl.selected ? #10b981 : #243244;
+                                    Text {
+                                        x: 8px;
+                                        width: parent.width - 80px;
+                                        height: parent.height;
+                                        text: isl.label;
+                                        color: isl.selected ? #34d399 : #e2e8f0;
+                                        font-size: 11px;
+                                        vertical-alignment: center;
+                                    }
+                                    Text {
+                                        x: parent.width - 72px;
+                                        width: 64px;
+                                        height: parent.height;
+                                        text: isl.size-label;
+                                        color: #64748b;
+                                        font-size: 10px;
+                                        horizontal-alignment: right;
+                                        vertical-alignment: center;
+                                    }
+                                    TouchArea {
+                                        width: parent.width;
+                                        height: parent.height;
+                                        mouse-cursor: pointer;
+                                        clicked => { AppState.spine-segment-toggle-island(isl.index); }
+                                    }
+                                }
+                            }
+
+                            HorizontalLayout {
+                                height: 32px;
+                                spacing: 8px;
+                                alignment: end;
+                                SpineActionBtn { label: AppState.en ? "Cancel" : "取消"; clicked => { AppState.spine-segment-open = false; } }
+                                SpineActionBtn {
+                                    label: AppState.en ? "Assign to Slot" : "指定到当前部件";
+                                    primary: true;
+                                    clicked => { AppState.spine-segment-apply(); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // =========================================================================
+    // MODAL 3: PART REWORK (部件返工 — Isolated Rework Prompt)
+    // =========================================================================
+    if AppState.spine-rework-open: Rectangle {
+        width: parent.width;
+        height: parent.height;
+        background: #000000a6;
+        TouchArea { width: parent.width; height: parent.height; clicked => { AppState.spine-rework-open = false; } }
+
+        Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: min(640px, parent.width - 48px);
+            height: min(490px, parent.height - 48px);
+            border-radius: 14px;
+            background: #101822;
+            border-width: 1px;
+            border-color: #243447;
+
+            TouchArea { width: parent.width; height: parent.height; }
+
+            VerticalLayout {
+                padding: 18px;
+                spacing: 12px;
+
+                HorizontalLayout {
+                    height: 30px;
+                    Text {
+                        horizontal-stretch: 1;
+                        text: AppState.en ? "AI Part Rework" : "部件局部返工";
+                        color: #f8fafc;
+                        font-size: 16px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                    DialogCloseButton { clicked => { AppState.spine-rework-open = false; } }
+                }
+
+                Text {
+                    text: (AppState.en ? "Select parts to regenerate (" : "勾选需要 AI 局部返工重绘的部件（已选 ")
+                        + AppState.spine-rework-selected-count + (AppState.en ? " selected):" : " 个）：");
+                    color: #94a3b8;
+                    font-size: 12px;
+                }
+
+                Flickable {
+                    height: 128px;
+                    viewport-height: max(self.height, ceil(AppState.spine-slots.length / 4) * 34px);
+                    for slot[idx] in AppState.spine-slots: SpineChip {
+                        x: Math.mod(idx, 4) * 144px;
+                        y: floor(idx / 4) * 34px;
+                        width: 136px;
+                        label: slot.name;
+                        active: slot.rework-selected;
+                        clicked => { AppState.spine-toggle-rework-slot(slot.name); }
+                    }
+                }
+
+                Text {
+                    text: AppState.en ? "Rework instructions (optional, isolated to Spine Rework):" : "返工要求（选填，仅作用于当前部件返工）：";
+                    color: #cbd5e1;
+                    font-size: 12px;
+                    font-weight: 600;
+                }
+                Rectangle {
+                    vertical-stretch: 1;
+                    border-radius: 8px;
+                    background: #0c131b;
+                    border-width: 1px;
+                    border-color: #243244;
+                    TextInput {
+                        x: 10px;
+                        y: 8px;
+                        width: parent.width - 20px;
+                        height: parent.height - 16px;
+                        text <=> AppState.spine-rework-prompt;
+                        color: #f1f5f9;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+                    if AppState.spine-rework-prompt == "": Text {
+                        x: 10px;
+                        y: 8px;
+                        width: parent.width - 20px;
+                        text: AppState.en
+                            ? "e.g. Sharper armor outline, brighter glowing blade, remove edge artifacts..."
+                            : "例如：武器细节更精致、边缘清晰无毛刺、与身体配色更统一...";
+                        color: #64748b;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+                }
+
+                HorizontalLayout {
+                    height: 34px;
+                    spacing: 8px;
+                    alignment: end;
+                    SpineActionBtn { label: AppState.en ? "Cancel" : "取消"; clicked => { AppState.spine-rework-open = false; } }
+                    SpineActionBtn {
+                        label: AppState.en ? "AI Rework Selected" : "AI 返工所选部件";
+                        primary: true;
+                        disabled: AppState.spine-busy || AppState.spine-rework-selected-count <= 0;
+                        clicked => { AppState.spine-submit-rework(); }
+                    }
+                }
+            }
+        }
+    }
+
+    // =========================================================================
+    // MODAL 4: ADD PART VARIANT (新增部件款式 — Isolated Variant Prompt)
+    // =========================================================================
+    if AppState.spine-variant-open: Rectangle {
+        width: parent.width;
+        height: parent.height;
+        background: #000000a6;
+        TouchArea { width: parent.width; height: parent.height; clicked => { AppState.spine-variant-open = false; } }
+
+        Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: min(640px, parent.width - 48px);
+            height: min(510px, parent.height - 48px);
+            border-radius: 14px;
+            background: #101822;
+            border-width: 1px;
+            border-color: #243447;
+
+            TouchArea { width: parent.width; height: parent.height; }
+
+            VerticalLayout {
+                padding: 18px;
+                spacing: 10px;
+
+                HorizontalLayout {
+                    height: 30px;
+                    Text {
+                        horizontal-stretch: 1;
+                        text: (AppState.en ? "Part Variants · " : "新增部件款式 · ") + AppState.spine-selected-slot-name;
+                        color: #f8fafc;
+                        font-size: 16px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                    DialogCloseButton { clicked => { AppState.spine-variant-open = false; } }
+                }
+
+                HorizontalLayout {
+                    height: 32px;
+                    spacing: 8px;
+                    Text { width: 62px; text: AppState.en ? "Name" : "款式名称"; color: #94a3b8; font-size: 12px; vertical-alignment: center; }
+                    Rectangle {
+                        horizontal-stretch: 1;
+                        border-radius: 7px;
+                        background: #0c131b;
+                        border-width: 1px;
+                        border-color: #243244;
+                        TextInput {
+                            x: 10px;
+                            width: parent.width - 20px;
+                            height: parent.height;
+                            text <=> AppState.spine-variant-name-draft;
+                            color: #f1f5f9;
+                            font-size: 12px;
+                            vertical-alignment: center;
+                        }
+                    }
+                }
+
+                Rectangle {
+                    height: 76px;
+                    border-radius: 8px;
+                    background: #0c131b;
+                    border-width: 1px;
+                    border-color: #243244;
+                    TextInput {
+                        x: 10px;
+                        y: 6px;
+                        width: parent.width - 20px;
+                        height: parent.height - 12px;
+                        text <=> AppState.spine-variant-prompt;
+                        color: #f1f5f9;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+                    if AppState.spine-variant-prompt == "": Text {
+                        x: 10px;
+                        y: 8px;
+                        width: parent.width - 20px;
+                        text: AppState.en
+                            ? "Describe the new weapon/armor variant (isolated to Part Variants)..."
+                            : "输入新款式外观描述，例如：冰霜巨斧、暗金双刃（仅作用于部件款式）...";
+                        color: #64748b;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+                }
+
+                HorizontalLayout {
+                    height: 32px;
+                    spacing: 8px;
+                    alignment: end;
+                    SpineActionBtn { label: AppState.en ? "Import PNG" : "导入本地 PNG"; clicked => { AppState.spine-upload-local-variant(); } }
+                    SpineActionBtn {
+                        label: AppState.en ? "AI Generate Variant" : "AI 生成新款式";
+                        primary: true;
+                        disabled: AppState.spine-busy || AppState.spine-variant-prompt == "";
+                        clicked => { AppState.spine-generate-variant(); }
+                    }
+                }
+
+                Text {
+                    text: AppState.en ? "Available Styles for this Slot:" : "当前部位可用款式（点击切换预览）：";
+                    color: #94a3b8;
+                    font-size: 12px;
+                }
+
+                Flickable {
+                    vertical-stretch: 1;
+                    viewport-height: max(self.height, AppState.spine-variants.length * 52px);
+                    for v[idx] in AppState.spine-variants: Rectangle {
+                        y: idx * 52px;
+                        width: parent.width;
+                        height: 46px;
+                        border-radius: 8px;
+                        background: v.active ? #10b98122 : #0c131b;
+                        border-width: 1px;
+                        border-color: v.active ? #10b981 : #1e2b3a;
+
+                        if v.id != "__base__": Image {
+                            x: 8px;
+                            y: 5px;
+                            width: 36px;
+                            height: 36px;
+                            source: v.preview-image;
+                            image-fit: contain;
+                        }
+                        Text {
+                            x: v.id == "__base__" ? 12px : 52px;
+                            width: parent.width - 200px;
+                            height: parent.height;
+                            text: v.name + (v.active ? (AppState.en ? " (Active)" : "（使用中）") : "");
+                            color: v.active ? #34d399 : #e2e8f0;
+                            font-size: 12px;
+                            font-weight: v.active ? 700 : 500;
+                            vertical-alignment: center;
+                            overflow: elide;
+                        }
+                        HorizontalLayout {
+                            x: parent.width - 146px;
+                            y: 7px;
+                            width: 138px;
+                            height: 32px;
+                            spacing: 6px;
+                            alignment: end;
+                            SpineActionBtn {
+                                label: v.active ? (AppState.en ? "Used" : "已启用") : (AppState.en ? "Use" : "切换");
+                                primary: !v.active;
+                                clicked => { AppState.spine-select-variant(v.id); }
+                            }
+                            if v.id != "__base__": SpineActionBtn {
+                                label: AppState.en ? "Del" : "删";
+                                danger: true;
+                                clicked => { AppState.spine-delete-variant(v.id); }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // =========================================================================
+    // MODAL 5: GENERATION HISTORY (生成记录)
+    // =========================================================================
+    if AppState.spine-jobs-open: Rectangle {
+        width: parent.width;
+        height: parent.height;
+        background: #00000099;
+        TouchArea { width: parent.width; height: parent.height; clicked => { AppState.spine-jobs-open = false; } }
+
+        Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: min(640px, parent.width - 48px);
+            height: min(480px, parent.height - 64px);
+            border-radius: 14px;
+            background: #101822;
+            border-width: 1px;
+            border-color: #243447;
+
+            TouchArea { width: parent.width; height: parent.height; }
+
+            Text {
+                x: 20px;
+                y: 16px;
+                text: AppState.en ? "Spine Generation History" : "生成记录";
+                color: #f8fafc;
+                font-size: 16px;
+                font-weight: 700;
+            }
+            DialogCloseButton {
+                x: parent.width - 48px;
+                y: 12px;
+                clicked => { AppState.spine-jobs-open = false; }
+            }
+
+            Flickable {
+                x: 16px;
+                y: 56px;
+                width: parent.width - 32px;
+                height: parent.height - 72px;
+                viewport-height: max(self.height, AppState.spine-jobs.length * 64px);
+
+                if AppState.spine-jobs.length == 0: Text {
+                    width: parent.width;
+                    y: 48px;
+                    text: AppState.en ? "No generation jobs recorded yet." : "暂无生成记录。";
+                    color: #64748b;
+                    font-size: 12px;
+                    horizontal-alignment: center;
+                }
+
+                for job[idx] in AppState.spine-jobs: Rectangle {
+                    y: idx * 64px;
+                    width: parent.width;
+                    height: 56px;
+                    border-radius: 8px;
+                    background: #0c131b;
+                    border-width: 1px;
+                    border-color: #1e2b3a;
+
+                    Text {
+                        x: 12px;
+                        y: 9px;
+                        width: parent.width - 140px;
+                        text: "[" + job.kind-label + "] " + job.title;
+                        color: #f1f5f9;
+                        font-size: 12px;
+                        font-weight: 600;
+                        overflow: elide;
+                    }
+                    Text {
+                        x: 12px;
+                        y: 30px;
+                        width: parent.width - 140px;
+                        text: job.created-at + "  ·  " + job.detail;
+                        color: #64748b;
+                        font-size: 11px;
+                        overflow: elide;
+                    }
+                    if job.resource-id != "": SpineActionBtn {
+                        x: parent.width - self.width - 12px;
+                        y: 12px;
+                        label: AppState.en ? "View" : "查看结果";
+                        clicked => {
+                            AppState.spine-jobs-open = false;
+                            AppState.spine-open-resource(job.resource-id);
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // =========================================================================
+    // MODAL 6: EXPORT CONFIRMATION (当前资源 / 多皮肤合并导出)
+    // =========================================================================
+    if AppState.spine-export-open: Rectangle {
+        width: parent.width;
+        height: parent.height;
+        background: #00000099;
+        TouchArea { width: parent.width; height: parent.height; clicked => { AppState.spine-export-open = false; } }
+
+        Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: min(620px, parent.width - 48px);
+            height: min(460px, parent.height - 64px);
+            border-radius: 14px;
+            background: #101822;
+            border-width: 1px;
+            border-color: #243447;
+
+            TouchArea { width: parent.width; height: parent.height; }
+
+            VerticalLayout {
+                padding: 18px;
+                spacing: 12px;
+
+                HorizontalLayout {
+                    height: 30px;
+                    Text {
+                        horizontal-stretch: 1;
+                        text: AppState.en ? "Export Spine 4.2 Package" : "导出确认";
+                        color: #f8fafc;
+                        font-size: 16px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                    DialogCloseButton { clicked => { AppState.spine-export-open = false; } }
+                }
+
+                HorizontalLayout {
+                    height: 30px;
+                    spacing: 8px;
+                    alignment: start;
+                    SpineChip {
+                        label: AppState.en ? "Current Asset" : "当前资源";
+                        active: AppState.spine-export-tab == "single";
+                        clicked => { AppState.spine-export-tab = "single"; }
+                    }
+                    SpineChip {
+                        label: AppState.en ? "Multi-Skin Bundle" : "多皮肤";
+                        active: AppState.spine-export-tab == "multi";
+                        clicked => { AppState.spine-export-tab = "multi"; }
+                    }
+                }
+
+                if AppState.spine-export-tab == "single": Rectangle {
+                    vertical-stretch: 1;
+                    border-radius: 10px;
+                    background: #0c131b;
+                    border-width: 1px;
+                    border-color: #1e2b3a;
+
+                    VerticalLayout {
+                        padding: 14px;
+                        spacing: 8px;
+                        Text {
+                            text: (AppState.en ? "Asset: " : "当前资源：") + AppState.spine-active-resource-name;
+                            color: #f1f5f9;
+                            font-size: 13px;
+                            font-weight: 600;
+                        }
+                        Text {
+                            text: AppState.en
+                                ? "Output format: Spine 4.2.23 Standard Package (.json + .atlas + .png + manifest.json) with all calibrated transforms, Warp meshes, variants and custom part images baked in."
+                                : "输出格式：Spine 4.2.23 标准资源包（.json + .atlas + .png + manifest.json），自动烘焙当前全部部件位移、旋转、缩放、镜像、Warp 变形与自定义款式图。";
+                            color: #94a3b8;
+                            font-size: 12px;
+                            wrap: word-wrap;
+                        }
+                    }
+                }
+
+                if AppState.spine-export-tab == "multi": Rectangle {
+                    vertical-stretch: 1;
+                    border-radius: 10px;
+                    background: #0c131b;
+                    border-width: 1px;
+                    border-color: #1e2b3a;
+
+                    VerticalLayout {
+                        padding: 10px;
+                        spacing: 8px;
+
+                        Text {
+                            text: (AppState.en
+                                ? "Spine Standard Multi-Skin Package · Selected skins: "
+                                : "Spine 标准多皮肤数据包（共享 JSON + Atlas + 每皮肤一张 PNG） · 已选皮肤：")
+                                + AppState.spine-export-selected-count;
+                            color: #34d399;
+                            font-size: 11px;
+                            font-weight: 600;
+                        }
+
+                        Flickable {
+                            vertical-stretch: 1;
+                            viewport-height: max(self.height, AppState.spine-export-candidates.length * 46px);
+
+                            for item[idx] in AppState.spine-export-candidates: Rectangle {
+                                y: idx * 46px;
+                                width: parent.width;
+                                height: 40px;
+                                border-radius: 7px;
+                                background: #131c28;
+                                border-width: 1px;
+                                border-color: item.export-selected ? #10b981 : #243244;
+
+                                Rectangle {
+                                    x: 8px;
+                                    y: 8px;
+                                    width: 44px;
+                                    height: 24px;
+                                    border-radius: 6px;
+                                    background: item.export-selected ? #10b981 : #0c131b;
+                                    border-width: 1px;
+                                    border-color: item.export-selected ? #34d399 : #334155;
+                                    Text {
+                                        width: parent.width;
+                                        height: parent.height;
+                                        text: item.export-selected
+                                            ? (AppState.en ? "ON" : "已选")
+                                            : (AppState.en ? "OFF" : "未选");
+                                        color: item.export-selected ? #042f2e : #64748b;
+                                        font-size: 11px;
+                                        font-weight: 700;
+                                        horizontal-alignment: center;
+                                        vertical-alignment: center;
+                                    }
+                                    TouchArea {
+                                        width: parent.width;
+                                        height: parent.height;
+                                        mouse-cursor: pointer;
+                                        clicked => { AppState.spine-toggle-export-resource(item.id); }
+                                    }
+                                }
+                                Text {
+                                    x: 62px;
+                                    width: 180px;
+                                    height: parent.height;
+                                    text: item.name;
+                                    color: #e2e8f0;
+                                    font-size: 12px;
+                                    vertical-alignment: center;
+                                    overflow: elide;
+                                }
+                                Rectangle {
+                                    x: parent.width - 188px;
+                                    y: 6px;
+                                    width: 180px;
+                                    height: 28px;
+                                    border-radius: 6px;
+                                    background: #0c131b;
+                                    border-width: 1px;
+                                    border-color: #243244;
+                                    TextInput {
+                                        x: 8px;
+                                        width: parent.width - 16px;
+                                        height: parent.height;
+                                        text: item.export-skin-name;
+                                        color: #cbd5e1;
+                                        font-size: 11px;
+                                        vertical-alignment: center;
+                                        edited => { AppState.spine-update-export-skin-name(item.id, self.text); }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                HorizontalLayout {
+                    height: 34px;
+                    spacing: 8px;
+                    alignment: end;
+                    SpineActionBtn {
+                        label: AppState.en ? "Cancel" : "取消";
+                        clicked => { AppState.spine-export-open = false; }
+                    }
+                    SpineActionBtn {
+                        label: AppState.spine-export-tab == "multi"
+                            ? (AppState.en ? "Export Multi-Skin Bundle" : "导出多皮肤资源包")
+                            : (AppState.en ? "Export Spine Package" : "导出 Spine 资源包");
+                        primary: true;
+                        clicked => { AppState.spine-confirm-export(); }
+                    }
+                }
+            }
+        }
+    }
+
+    // =========================================================================
+    // MODAL 7: 3-STEP ONBOARDING GUIDE (新手引导)
+    // =========================================================================
+    if AppState.spine-guide-open: Rectangle {
+        width: parent.width;
+        height: parent.height;
+        background: #000000a6;
+        TouchArea { width: parent.width; height: parent.height; clicked => { AppState.spine-guide-open = false; } }
+
+        Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: min(540px, parent.width - 48px);
+            height: 276px;
+            border-radius: 14px;
+            background: #101822;
+            border-width: 1px;
+            border-color: #10b98180;
+
+            TouchArea { width: parent.width; height: parent.height; }
+
+            VerticalLayout {
+                padding: 20px;
+                spacing: 12px;
+
+                HorizontalLayout {
+                    height: 28px;
+                    Text {
+                        horizontal-stretch: 1;
+                        text: (AppState.en ? "Spine Workbench Guide (" : "Spine 工作台新手引导（") + (AppState.spine-guide-step + 1) + "/3" + (AppState.en ? ")" : "）");
+                        color: #34d399;
+                        font-size: 14px;
+                        font-weight: 700;
+                        vertical-alignment: center;
+                    }
+                    DialogCloseButton { clicked => { AppState.spine-guide-open = false; } }
+                }
+
+                Text {
+                    text: AppState.spine-guide-step == 0
+                        ? (AppState.en ? "1. Pick or Import a Spine 4.2 Template" : "第一步：挑选或导入 Spine 4.2 骨骼模板")
+                        : (AppState.spine-guide-step == 1
+                            ? (AppState.en ? "2. Confirm Character Concept & Generate Parts Atlas" : "第二步：上传参考图 / 生成形象，再一键生成整套拆件")
+                            : (AppState.en ? "3. Precision Calibrate & Export Multi-Skin Spine Package" : "第三步：双屏校准、细节 Warp 精修与多皮肤标准导出"));
+                    color: #f8fafc;
+                    font-size: 15px;
+                    font-weight: 700;
+                }
+
+                Text {
+                    vertical-stretch: 1;
+                    text: AppState.spine-guide-step == 0
+                        ? (AppState.en
+                            ? "Browse built-in 8-animation Spine 4.2 templates or import your studio's local .json + .atlas + .png files. Switch animations anytime with the bottom dropdown."
+                            : "可在内置 8 动作模板库中筛选预览，或点击「导入模板」直接加载团队自有的 Spine 4.2 (.json + .atlas + .png) 骨骼项目。")
+                        : (AppState.spine-guide-step == 1
+                            ? (AppState.en
+                                ? "Optionally attach a character reference image, describe your style, generate 1–4 concept works, pick your favorite, and generate the complete auto-rigged parts atlas."
+                                : "在「生成资源」页左侧可上传角色参考图，填写风格描述后生成 1–4 张作品，选定最满意的一张即可自动生成绿幕拆件并装配到骨骼。")
+                            : (AppState.en
+                                ? "Use Detail Edit (Overlay + Warp + Undo/Redo), Raw Sheet Segmentation (Fragments / Pen Polygon), Part Rework, and Part Variants before exporting a Spine 4.2 single or multi-skin package."
+                                : "进入双屏校准后，可使用「调整细节（叠加参考 + Warp 变形 + 撤销/重做）」、「原图分割（碎片点选 / 钢笔抠图）」、「部件返工」与「新增款式」，最终导出标准单皮肤或多皮肤 Spine 4.2 包。"));
+                    color: #cbd5e1;
+                    font-size: 12px;
+                    wrap: word-wrap;
+                }
+
+                HorizontalLayout {
+                    height: 32px;
+                    spacing: 8px;
+                    alignment: end;
+                    if AppState.spine-guide-step > 0: SpineActionBtn {
+                        label: AppState.en ? "Prev" : "上一步";
+                        clicked => { AppState.spine-guide-step = AppState.spine-guide-step - 1; }
+                    }
+                    if AppState.spine-guide-step < 2: SpineActionBtn {
+                        label: AppState.en ? "Next →" : "下一步 →";
+                        primary: true;
+                        clicked => { AppState.spine-guide-step = AppState.spine-guide-step + 1; }
+                    }
+                    if AppState.spine-guide-step >= 2: SpineActionBtn {
+                        label: AppState.en ? "Got it" : "开始使用";
+                        primary: true;
+                        clicked => { AppState.spine-guide-open = false; }
+                    }
+                }
+            }
+        }
+    }
+
+    // =========================================================================
+    // EXPANDED CONCEPT PROMPT MODAL (Strictly scoped to Spine Workbench only)
+    // =========================================================================
+    Rectangle {
+        visible: root.concept-prompt-expanded;
+        width: parent.width;
+        height: parent.height;
+        background: #04070dcc;
+
+        TouchArea {
+            width: parent.width;
+            height: parent.height;
+            clicked => { root.concept-prompt-expanded = false; }
+        }
+
+        Rectangle {
+            width: min(680px, parent.width - 48px);
+            height: min(440px, parent.height - 64px);
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            border-radius: 14px;
+            background: #101822;
+            border-width: 1px;
+            border-color: #243447;
+
+            TouchArea {
+                width: parent.width;
+                height: parent.height;
+            }
+
+            VerticalLayout {
+                padding: 18px;
+                spacing: 12px;
+
+                HorizontalLayout {
+                    height: 30px;
+                    spacing: 10px;
+                    alignment: space-between;
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: start;
+                        Text {
+                            text: AppState.en ? "Appearance & Style Description" : "形象与风格描述";
+                            color: #f8fafc;
+                            font-size: 15px;
+                            font-weight: 700;
+                            vertical-alignment: center;
+                        }
+                        Text {
+                            text: AppState.en ? "Spine Workbench Only" : "仅作用于当前 Spine 工作台";
+                            color: #64748b;
+                            font-size: 11px;
+                            vertical-alignment: center;
+                        }
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+                        DialogCloseButton {
+                            clicked => { root.concept-prompt-expanded = false; }
+                        }
+                    }
+                }
+
+                Rectangle {
+                    vertical-stretch: 1;
+                    border-radius: 10px;
+                    background: #0c131b;
+                    border-width: 1px;
+                    border-color: spine-expanded-prompt-input.has-focus ? #10b98188 : #243244;
+                    clip: true;
+
+                    spine-expanded-flick := Flickable {
+                        x: 12px;
+                        y: 10px;
+                        width: parent.width - 24px;
+                        height: parent.height - 20px;
+                        viewport-width: self.width;
+                        viewport-height: max(self.height, spine-expanded-prompt-input.preferred-height + 12px);
+                        interactive: true;
+
+                        spine-expanded-prompt-input := TextInput {
+                            x: 0px;
+                            y: 0px;
+                            width: parent.width;
+                            height: max(parent.height, self.preferred-height);
+                            text <=> AppState.spine-concept-prompt;
+                            color: #f1f5f9;
+                            font-size: 13px;
+                            single-line: false;
+                            wrap: word-wrap;
+                            key-pressed(event) => {
+                                if event.text == Key.Escape {
+                                    root.concept-prompt-expanded = false;
+                                    return accept;
+                                }
+                                return reject;
+                            }
+                        }
+                    }
+
+                    if AppState.spine-concept-prompt == "": Text {
+                        x: 12px;
+                        y: 10px;
+                        width: parent.width - 24px;
+                        text: AppState.en
+                            ? "Describe character style, outfit, weapon, color palette, and rendering style..."
+                            : "输入角色风格、服装材质、武器造型与配色描述（仅作用于当前 Spine 工作台）...";
+                        color: #64748b;
+                        font-size: 12px;
+                        wrap: word-wrap;
+                    }
+                }
+
+                HorizontalLayout {
+                    height: 32px;
+                    spacing: 8px;
+                    alignment: space-between;
+
+                    VerticalLayout {
+                        alignment: center;
+                        SpineChip {
+                            label: AppState.en ? "Quick Fill" : "快捷使用";
+                            active: true;
+                            clicked => { AppState.spine-apply-quick-prompt(); }
+                        }
+                    }
+
+                    HorizontalLayout {
+                        spacing: 8px;
+                        alignment: end;
+                        SpineActionBtn {
+                            label: AppState.en ? "Clear" : "清空";
+                            disabled: AppState.spine-concept-prompt == "";
+                            clicked => { AppState.spine-concept-prompt = ""; }
+                        }
+                        SpineActionBtn {
+                            label: AppState.en ? "Done" : "收起完成";
+                            primary: true;
+                            clicked => { root.concept-prompt-expanded = false; }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}

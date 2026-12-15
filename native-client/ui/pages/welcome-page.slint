@@ -1,7 +1,5 @@
 import { AppState } from "../app-state.slint";
-import { InspirationWaterfall } from "../components/inspiration-waterfall.slint";
 import { PillButton } from "../components/pill-button.slint";
-import { SectionTitle } from "../components/section-title.slint";
 import { ShowcaseMosaic } from "../components/showcase-mosaic.slint";
 import { WelcomeMarketingNav } from "../components/welcome-marketing-nav.slint";
 import { AppTheme } from "../theme.slint";
@@ -33,36 +31,12 @@ export component WelcomePage {
         return min(root.hero-height() - 76px, root.mosaic-width() * 540 / 606);
     }
 
-    function inspiration-width() -> length {
-        return root.width - 96px;
-    }
-
-    function inspiration-x() -> length {
-        return 48px;
-    }
-
-    function inspiration-card-width() -> length {
-        return max(267px, (root.inspiration-width() - 72px) / 4);
-    }
-
     function hero-height() -> length {
         return max(520px, root.height - 190px);
     }
 
-    function inspiration-title-y() -> length {
-        return root.hero-height() + 72px;
-    }
-
-    function inspiration-waterfall-y() -> length {
-        return root.inspiration-title-y() + 62px;
-    }
-
-    function inspiration-estimated-height() -> length {
-        return max(1180px, root.inspiration-card-width() * 46 / 10);
-    }
-
     function cta-y() -> length {
-        return root.inspiration-waterfall-y() + root.inspiration-estimated-height() + 56px;
+        return root.hero-height() + 48px;
     }
 
     function content-height() -> length {
@@ -129,22 +103,10 @@ export component WelcomePage {
                     }
                 }
 
-                SectionTitle {
-                    x: root.inspiration-x();
-                    y: root.inspiration-title-y();
-                    width: root.inspiration-width();
-                    text: "作品灵感";
-                }
-                InspirationWaterfall {
-                    x: root.inspiration-x();
-                    y: root.inspiration-waterfall-y();
-                    width: root.inspiration-width();
-                    card-width: root.inspiration-card-width();
-                }
                 Rectangle {
-                    x: root.inspiration-x();
+                    x: root.hero-x();
                     y: root.cta-y();
-                    width: root.inspiration-width();
+                    width: root.hero-width();
                     height: 250px;
                     background: AppTheme.panel-soft;
                     border-radius: 28px;
@@ -161,7 +123,7 @@ export component WelcomePage {
                             y: 0px;
                             width: parent.width;
                             height: 54px;
-                            text: "登录查看全部灵感";
+                            text: "立即登录开始创作";
                             color: AppTheme.text;
                             font-size: 40px;
                             font-weight: 600;

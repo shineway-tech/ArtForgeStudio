@@ -285,3 +285,75 @@ export struct TeamUsageRowView {
     period-start: string, period-end: string, operation-kind: string,
     model-label: string, credit-amount: string, phase: string, outcome: string,
 }
+
+export struct SpineTemplateItem {
+    id: string,
+    name: string,
+    kind: string,
+    category: string,
+    category-label: string,
+    animation-count: int,
+    part-count: int,
+    favorite: bool,
+    builtin: bool,
+    preview-image: image,
+    selected: bool,
+}
+
+export struct SpineResourceItem {
+    id: string,
+    template-id: string,
+    template-name: string,
+    name: string,
+    status: string,
+    matched-slots: int,
+    total-slots: int,
+    created-at: string,
+    export-skin-name: string,
+    export-selected: bool,
+    preview-image: image,
+}
+
+export struct SpineCandidateItem {
+    id: string,
+    image-path: string,
+    preview-image: image,
+    selected: bool,
+}
+
+export struct SpineJobRecordItem {
+    id: string,
+    kind-label: string,
+    title: string,
+    created-at: string,
+    status: string,
+    detail: string,
+    resource-id: string,
+}
+
+export struct SpineSlotItem {
+    name: string,
+    attachment: string,
+    width: int,
+    height: int,
+    match-status: string,
+    fit-score: int,
+    selected: bool,
+    hidden: bool,
+    rework-selected: bool,
+}
+
+export struct SpineSheetIslandItem {
+    index: int,
+    label: string,
+    size-label: string,
+    selected: bool,
+}
+
+export struct SpineVariantItem {
+    id: string,
+    slot-name: string,
+    name: string,
+    preview-image: image,
+    active: bool,
+}

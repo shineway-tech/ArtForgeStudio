@@ -1,25 +1,38 @@
 use super::*;
 
+thread_local! {
+    static AUTH_COUNTDOWN_TIMER: std::cell::RefCell<Option<slint::Timer>> =
+        const { std::cell::RefCell::new(None) };
+}
+
 pub(super) fn start_countdown(app_weak: Weak<AppWindow>) {
-    let timer = Rc::new(slint::Timer::default());
-    let timer_for_tick = timer.clone();
+    let timer = slint::Timer::default();
     timer.start(
         slint::TimerMode::Repeated,
         std::time::Duration::from_secs(1),
         move || {
-            if let Some(app) = app_weak.upgrade() {
+            let keep_running = if let Some(app) = app_weak.upgrade() {
                 let state = app.global::<AppState>();
                 let value = state.get_auth_countdown();
                 if value <= 0 {
-                    timer_for_tick.stop();
+                    false
                 } else {
                     state.set_auth_countdown(value - 1);
+                    true
                 }
             } else {
-                timer_for_tick.stop();
+                false
+            };
+            if !keep_running {
+                AUTH_COUNTDOWN_TIMER.with(|slot| {
+                    slot.borrow_mut().take();
+                });
             }
         },
     );
+    AUTH_COUNTDOWN_TIMER.with(|slot| {
+        *slot.borrow_mut() = Some(timer);
+    });
 }
 
 pub(super) fn apply_theme(app: &AppWindow, theme: &str) {

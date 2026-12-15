@@ -14,7 +14,7 @@ export component Sidebar {
         border-width: 1px;
         VerticalLayout {
             padding: AppState.sidebar-collapsed ? 8px : 14px;
-            spacing: 10px;
+            spacing: 5px;
             Rectangle {
                 height: 56px;
                 Image {
@@ -91,6 +91,21 @@ export component Sidebar {
                 page: "video-generation";
                 active: AppState.page == "video-generation";
             }
+            sidebar-spine-workbench := NavItem {
+                collapsed: AppState.sidebar-collapsed;
+                icon: "spine";
+                label: AppState.en ? "Spine Studio" : "Spine 工作台";
+                page: "spine-workbench";
+                badge: FeatureBadges.spine-workbench;
+                active: AppState.page == "spine-workbench";
+                clicked => {
+                    if FeatureBadges.spine-workbench != "" {
+                        FeatureBadges.mark-seen("spine-workbench");
+                        AppState.dismiss-feature-badge("spine-workbench");
+                    }
+                    AppState.navigate("spine-workbench");
+                }
+            }
             NavItem {
                 collapsed: AppState.sidebar-collapsed;
                 icon: "toolbox";
@@ -105,7 +120,6 @@ export component Sidebar {
                     || AppState.page == "toolbox-compress";
             }
             NavItem { collapsed: AppState.sidebar-collapsed; icon: "assets"; label: AppState.en ? "My Assets" : "我的资产"; page: "assets"; }
-            NavItem { collapsed: AppState.sidebar-collapsed; icon: "inspiration"; label: AppState.en ? "Inspiration" : "灵感广场"; page: "inspiration"; }
             Rectangle { vertical-stretch: 1; }
             if AppState.logged-in: SidebarCreditsButton { collapsed: AppState.sidebar-collapsed; }
             sidebar-notifications := NavItem { collapsed: AppState.sidebar-collapsed; icon: "notifications"; label: AppState.en ? "Notifications" : "通知"; page: "notifications"; show-dot: AppState.has-unread; }

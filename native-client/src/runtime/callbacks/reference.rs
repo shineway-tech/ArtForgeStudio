@@ -20,11 +20,59 @@ fn reference_pick_files(completion:ReferencePickerCompletion){
         }
     });
 }
-fn reference_clipboard_image()->Option<arboard::ImageData<'static>>{
+fn is_supported_clipboard_image_file(path: &Path) -> bool {
+    if !path.is_file() {
+        return false;
+    }
+    path.extension()
+        .and_then(|ext| ext.to_str())
+        .map(str::to_ascii_lowercase)
+        .is_some_and(|ext| crate::image_formats::picker_image_extensions().contains(&ext.as_str()))
+}
+
+fn reference_clipboard_source() -> Option<ReferenceSource> {
     #[cfg(test)]
-    if let Some(read)=REFERENCE_TEST_CLIPBOARD.with(|hook|hook.borrow_mut().take()){return read();}
-    let mut clipboard=arboard::Clipboard::new().ok()?;let image=clipboard.get_image().ok()?;
-    Some(arboard::ImageData{width:image.width,height:image.height,bytes:std::borrow::Cow::Owned(image.bytes.into_owned())})
+    if let Some(read) = REFERENCE_TEST_CLIPBOARD.with(|hook| hook.borrow_mut().take()) {
+        return read().map(ReferenceSource::Pixels);
+    }
+
+    // 1. OS clipboard copied image files (e.g. Ctrl+C on PNG/JPG in Windows Explorer or macOS Finder)
+    let file_paths: Vec<PathBuf> = platform::read_clipboard_file_paths()
+        .into_iter()
+        .filter(|path| is_supported_clipboard_image_file(path))
+        .collect();
+    if !file_paths.is_empty() {
+        return Some(ReferenceSource::Paths(file_paths));
+    }
+
+    // 2. Bitmap pixel image in clipboard (screenshots, WeChat/browser "Copy Image")
+    let mut clipboard = arboard::Clipboard::new().ok()?;
+    if let Ok(image) = clipboard.get_image() {
+        return Some(ReferenceSource::Pixels(arboard::ImageData {
+            width: image.width,
+            height: image.height,
+            bytes: std::borrow::Cow::Owned(image.bytes.into_owned()),
+        }));
+    }
+
+    // 3. Clipboard text containing an image URL or local image file path(s)
+    if let Ok(text) = clipboard.get_text() {
+        let trimmed = text.trim();
+        if !trimmed.is_empty() {
+            if let Some(url) = external_image_url(trimmed) {
+                return Some(ReferenceSource::Url(url));
+            }
+            let paths: Vec<PathBuf> = drag_data_to_paths(trimmed)
+                .into_iter()
+                .filter(|path| is_supported_clipboard_image_file(path))
+                .collect();
+            if !paths.is_empty() {
+                return Some(ReferenceSource::Paths(paths));
+            }
+        }
+    }
+
+    None
 }
 #[derive(Clone,Eq,PartialEq)]
 enum ReferenceTarget{Category(String),Canvas(String),NativePage(String),NativeViewer{page:String,id:String,source:String,path:String}}
@@ -267,7 +315,7 @@ fn start_reference_previews(app:&AppWindow,context:AppContext,capture:ReferenceC
         });
     });
 }
-enum ReferenceMutation{Append(Vec<ReferenceData>),Remove(String),Clear,Retry}
+enum ReferenceMutation{Append(Vec<ReferenceData>),Replace(Vec<ReferenceData>),Remove(String),Clear,Retry}
 fn reference_edit_epoch(ui:&Rc<RefCell<ReferenceUiState>>,capture:&ReferenceCapture)->Option<Uuid>{
     ui.borrow().edits.iter().find(|(lease,target,_)|lease==capture.persistence.lease() && target==&capture.target).map(|(_,_,epoch)|*epoch)
 }
@@ -284,8 +332,11 @@ fn stage_reference_change(app:&AppWindow,context:AppContext,capture:ReferenceCap
             capture.status(app,&context,&reference_limit_message(capture.target.limit()));return;
         }
     }
+    if let ReferenceMutation::Replace(rows)=&mutation{
+        if rows.is_empty(){return;}
+    }
     let mut prepared=match capture.persistence.prepare_ordered_save(){Ok(value)=>Some(value),Err(_)=>{capture.status(app,&context,"参考图状态未能安全保存，请重试");return;}};
-    let ui=REFERENCE_UI.with(Rc::clone);let success=match &mutation{ReferenceMutation::Append(_)=>"已添加参考图",ReferenceMutation::Retry=>"参考图状态已保存",_=>"参考图状态已保存"};
+    let ui=REFERENCE_UI.with(Rc::clone);let success=match &mutation{ReferenceMutation::Append(_)|ReferenceMutation::Replace(_)=>"已添加参考图",ReferenceMutation::Retry=>"参考图状态已保存",_=>"参考图状态已保存"};
     let invalidates_imports=matches!(&mutation,ReferenceMutation::Remove(_)|ReferenceMutation::Clear);
     let queued=capture.apply(app,&context,||{
         let revision=Uuid::new_v4();
@@ -297,6 +348,7 @@ fn stage_reference_change(app:&AppWindow,context:AppContext,capture:ReferenceCap
             let mut store=context.store.borrow_mut();let rows=capture.target.rows_mut(&mut store);
             match mutation{
                 ReferenceMutation::Append(values)=>for value in values{if rows.len()<capture.target.limit(){rows.push(value);}},
+                ReferenceMutation::Replace(values)=>{rows.clear();for value in values.into_iter().take(capture.target.limit()){rows.push(value);}},
                 ReferenceMutation::Remove(id)=>rows.retain(|row|row.id!=id),ReferenceMutation::Clear=>rows.clear(),ReferenceMutation::Retry=>{},
             }
         }
@@ -344,7 +396,9 @@ enum ReferenceSource{Paths(Vec<PathBuf>),Pixels(arboard::ImageData<'static>),Url
 fn start_reference_import(app:&AppWindow,context:AppContext,capture:ReferenceCapture,source:ReferenceSource){
     if matches!(&source,ReferenceSource::Paths(paths) if paths.is_empty()){return;}
     if !capture.current(app,&context) || reference_retry_before_action(app,&context,&capture){return;}
-    if capture.target.rows(&context.store.borrow()).len()>=capture.target.limit(){capture.status(app,&context,&reference_limit_message(capture.target.limit()));return;}
+    let replace_single = capture.target.limit() == 1
+        && capture.target.rows(&context.store.borrow()).len() >= 1;
+    if !replace_single && capture.target.rows(&context.store.borrow()).len()>=capture.target.limit(){capture.status(app,&context,&reference_limit_message(capture.target.limit()));return;}
     let ui=REFERENCE_UI.with(Rc::clone);
     let Some(epoch)=capture.apply(app,&context,||{
         if let Some(epoch)=reference_edit_epoch(&ui,&capture){epoch}else{
@@ -352,7 +406,7 @@ fn start_reference_import(app:&AppWindow,context:AppContext,capture:ReferenceCap
         }
     })else{return;};
     capture.status(app,&context,"正在导入参考图...");
-    let remaining=capture.target.limit().saturating_sub(capture.target.rows(&context.store.borrow()).len());
+    let remaining=if replace_single { 1 } else { capture.target.limit().saturating_sub(capture.target.rows(&context.store.borrow()).len()) };
     spawn_reference_work(app,context,capture,move|persistence,cancel,_activity|{
         let authority=persistence.storage_authority()?;let mut rows=Vec::new();
         let mut save=|image:image::DynamicImage|->Result<()>{
@@ -380,7 +434,12 @@ fn start_reference_import(app:&AppWindow,context:AppContext,capture:ReferenceCap
     },move|app,context,capture,result|{
         if reference_edit_epoch(&ui,capture)!=Some(epoch){return;}
         match result{
-            Ok(rows)=>stage_reference_change(app,context.clone(),capture.clone(),ReferenceMutation::Append(rows)),
+            Ok(rows)=>stage_reference_change(
+                app,
+                context.clone(),
+                capture.clone(),
+                if replace_single { ReferenceMutation::Replace(rows) } else { ReferenceMutation::Append(rows) },
+            ),
             Err(_)=>capture.status(app,context,"参考图未能安全导入，请重试；原文件保持不变"),
         }
     });
@@ -805,10 +864,10 @@ pub(super) fn wire_reference_callbacks(app:&AppWindow,context:AppContext){
             let Some(app)=weak.upgrade()else{return false;};let Some(capture)=ReferenceCapture::new(&app,&context)else{return false;};
             if reference_retry_before_action(&app,&context,&capture){return true;}
             let Ok(effect)=capture.persistence.begin_effect()else{return false;};
-            let pixels=if capture.current(&app,&context){reference_clipboard_image()}else{None};drop(effect);
-            let Some(pixels)=pixels else{return false;};
+            let source=if capture.current(&app,&context){reference_clipboard_source()}else{None};drop(effect);
+            let Some(source)=source else{return false;};
             if !capture.current(&app,&context){return false;}
-            start_reference_import(&app,context.clone(),capture,ReferenceSource::Pixels(pixels));true
+            start_reference_import(&app,context.clone(),capture,source);true
         });
     }
     {
@@ -857,6 +916,14 @@ pub(super) fn wire_reference_callbacks(app:&AppWindow,context:AppContext){
         state.on_process_external_image_drops(move||if let Some(app)=weak.upgrade(){process_captured_external_image_drops(&app,context.clone());});
     }
 }
+fn canvas_accepts_fullpage_reference_drop(app: &AppWindow, page: &str) -> bool {
+    if page == "canvas" {
+        let wf = app.global::<AppState>().get_canvas_workflow_id();
+        return matches!(wf.as_str(), "ui-extraction" | "character-split");
+    }
+    false
+}
+
 fn process_captured_external_image_drops(app:&AppWindow,context:AppContext){
     // Drain platform delivery once. Refusal never moves these paths into another namespace.
     let drops=platform::take_external_image_drops();
@@ -868,8 +935,11 @@ fn process_captured_external_image_drops(app:&AppWindow,context:AppContext){
         match drop{
             ExternalImageDrop::Paths(paths,position)=>{
                 match page.as_str(){
-                    "generation"|"canvas" if external_drop_inside_reference_input(app,position.as_ref())=>{
+                    "generation"|"canvas" if external_drop_inside_reference_input(app,position.as_ref()) || canvas_accepts_fullpage_reference_drop(app,page.as_str())=>{
                         start_reference_paths_for_context(app,context.clone(),paths);
+                    }
+                    "spine-workbench" if app.global::<AppState>().get_spine_subview().as_str() == "create"=>{
+                        spine_workbench_callbacks::apply_spine_concept_ref_paths(app,&context,&paths);
                     }
                     "toolbox-compress"=>toolbox_callbacks::add_compression_paths_for_store(app,&context.store,paths),
                     "toolbox-convert"=>toolbox_callbacks::add_conversion_paths_for_store(app,&context.store,paths),
@@ -883,9 +953,12 @@ fn process_captured_external_image_drops(app:&AppWindow,context:AppContext){
             #[cfg(windows)]
             ExternalImageDrop::Text(data,position)=>{
                 match page.as_str(){
-                    "generation"|"canvas" if external_drop_inside_reference_input(app,position.as_ref())=>{
+                    "generation"|"canvas" if external_drop_inside_reference_input(app,position.as_ref()) || canvas_accepts_fullpage_reference_drop(app,page.as_str())=>{
                         if let Some(url)=external_image_url(&data){start_reference_url_for_context(app,context.clone(),url);}
                         else{start_reference_paths_for_context(app,context.clone(),drag_data_to_paths(&data));}
+                    }
+                    "spine-workbench" if app.global::<AppState>().get_spine_subview().as_str() == "create"=>{
+                        spine_workbench_callbacks::apply_spine_concept_ref_drag_text(app,&context,&data);
                     }
                     "toolbox-compress"=>{toolbox_callbacks::add_compression_drag_for_store(app,&context.store,TEXT_PLAIN_MIME,&data);}
                     "toolbox-convert"=>{toolbox_callbacks::add_conversion_drag_for_store(app,&context.store,TEXT_PLAIN_MIME,&data);}

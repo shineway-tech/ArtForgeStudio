@@ -190,17 +190,6 @@ pub(super) fn wire_model_catalog_callbacks(app: &AppWindow, store: Rc<RefCell<St
     {
         let app_weak = app.as_weak();
         let store = store.clone();
-        state.on_refresh_inspiration(move || {
-            if let Some(app) = app_weak.upgrade() {
-                reset_inspiration_gallery_page(&app);
-                push_inspiration(&app, &store.borrow());
-            }
-        });
-    }
-
-    {
-        let app_weak = app.as_weak();
-        let store = store.clone();
         state.on_load_more_assets(move || {
             if let Some(app) = app_weak.upgrade() {
                 load_more_asset_gallery(&app, &store.borrow());
@@ -214,16 +203,6 @@ pub(super) fn wire_model_catalog_callbacks(app: &AppWindow, store: Rc<RefCell<St
         state.on_load_more_generations(move || {
             if let Some(app) = app_weak.upgrade() {
                 load_more_generation_gallery(&app, &store.borrow());
-            }
-        });
-    }
-
-    {
-        let app_weak = app.as_weak();
-        let store = store.clone();
-        state.on_load_more_inspiration(move || {
-            if let Some(app) = app_weak.upgrade() {
-                load_more_inspiration_gallery(&app, &store.borrow());
             }
         });
     }

@@ -1,6 +1,6 @@
 import { AppState } from "app-state.slint";
 import { AppTheme } from "theme.slint";
-import { AccountSession, AssetGroup, AssetItem, BrushPoint, CanvasNote, CompressionImageItem, ConversationItem, CreditRecord, CustomPromptItem, DeepOptimizationRoundView, InvoiceOrderView, ModelGroup, ModelOption, NotificationItem, PromptTextEdit, ReferenceItem } from "types.slint";
+import { AccountSession, AssetGroup, AssetItem, BrushPoint, CanvasNote, CompressionImageItem, ConversationItem, CreditRecord, CustomPromptItem, DeepOptimizationRoundView, InvoiceOrderView, ModelGroup, ModelOption, NotificationItem, PromptTextEdit, ReferenceItem, SpineCandidateItem, SpineJobRecordItem, SpineResourceItem, SpineSlotItem, SpineTemplateItem } from "types.slint";
 import { FeatureBadges } from "components/feature-badge.slint";
 import { Sidebar } from "components/sidebar.slint";
 import { TopBar } from "components/top-bar.slint";
@@ -28,7 +28,6 @@ import { CutoutPage } from "pages/cutout-page.slint";
 import { AssetsPage } from "pages/assets-page.slint";
 import { CreditsPage } from "pages/credits-page.slint";
 import { CustomPromptEditorPage } from "pages/custom-prompt-editor-page.slint";
-import { InspirationPage } from "pages/inspiration-page.slint";
 import { FreeCanvasPage } from "pages/free-canvas-page.slint";
 import { InfiniteCanvasPage } from "pages/infinite-canvas-page.slint";
 import { ImageEditorPage } from "pages/image-editor-page.slint";
@@ -38,6 +37,7 @@ import { VideoImagePickerDialog } from "dialogs/video-image-picker-dialog.slint"
 import { InvitationGiftPage } from "pages/invitation-gift-page.slint";
 import { NotificationsPage } from "pages/notifications-page.slint";
 import { SettingsPage } from "pages/settings-page.slint";
+import { SpineWorkbenchPage } from "pages/spine-workbench-page.slint";
 import { StudioSplitPage } from "pages/studio-split-page.slint";
 import { ToolboxPage } from "pages/toolbox-page.slint";
 import { ToolboxEnhancePage } from "pages/toolbox-enhance-page.slint";
@@ -48,7 +48,7 @@ import { ToolboxColorizePage } from "pages/toolbox-colorize-page.slint";
 import { ToolboxCropPage } from "pages/toolbox-crop-page.slint";
 import { WelcomePage } from "pages/welcome-page.slint";
 
-export { AppState, AppTheme, FeatureBadges, AccountSession, ModelGroup, ModelOption, AssetItem, AssetGroup, BrushPoint, CanvasNote, CompressionImageItem, ConversationItem, NotificationItem, CreditRecord, CustomPromptItem, DeepOptimizationRoundView, InvoiceOrderView, PromptTextEdit, ReferenceItem }
+export { AppState, AppTheme, FeatureBadges, AccountSession, ModelGroup, ModelOption, AssetItem, AssetGroup, BrushPoint, CanvasNote, CompressionImageItem, ConversationItem, NotificationItem, CreditRecord, CustomPromptItem, DeepOptimizationRoundView, InvoiceOrderView, PromptTextEdit, ReferenceItem, SpineTemplateItem, SpineResourceItem, SpineCandidateItem, SpineJobRecordItem, SpineSlotItem }
 
 export component AppTray inherits SystemTrayIcon {
     in property <string> open-text: "打开主界面 / Open";
@@ -126,6 +126,7 @@ export component AppWindow inherits Window {
                 if AppState.page == "canvas": InfiniteCanvasPage { width: parent.width; height: parent.height; }
                 if AppState.page == "image-editor": ImageEditorPage { width: parent.width; height: parent.height; }
                 if AppState.page == "video-generation": VideoGenerationPage { width: parent.width; height: parent.height; }
+                if AppState.page == "spine-workbench": SpineWorkbenchPage { width: parent.width; height: parent.height; }
                 if AppState.page == "toolbox": ToolboxPage { width: parent.width; height: parent.height; }
                 if AppState.page == "toolbox-enhance": ToolboxEnhancePage { width: parent.width; height: parent.height; }
                 if AppState.page == "toolbox-compress": ToolboxCompressionPage { width: parent.width; height: parent.height; }
@@ -135,7 +136,6 @@ export component AppWindow inherits Window {
                 if AppState.page == "toolbox-colorize": ToolboxColorizePage { width: parent.width; height: parent.height; }
                 if AppState.page == "toolbox-crop": ToolboxCropPage { width: parent.width; height: parent.height; }
                 if AppState.page == "assets": AssetsPage { width: parent.width; height: parent.height; }
-                if AppState.page == "inspiration": InspirationPage { width: parent.width; height: parent.height; }
                 if AppState.page == "notifications": NotificationsPage { width: parent.width; height: parent.height; }
                 if AppState.page == "invitation-gift": InvitationGiftPage { width: parent.width; height: parent.height; }
                 if AppState.page == "credits": CreditsPage { width: parent.width; height: parent.height; }

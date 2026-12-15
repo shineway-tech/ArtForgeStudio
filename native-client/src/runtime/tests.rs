@@ -2150,17 +2150,14 @@ mod tests {
         let toggle = include_str!("../../ui/components/gallery-layout-toggle.slint");
         let panel = include_str!("../../ui/components/generation-result-panel.slint");
         let assets = include_str!("../../ui/pages/assets-page.slint");
-        let inspiration = include_str!("../../ui/pages/inspiration-page.slint");
         let app = include_str!("app.rs");
         let profile = include_str!("storage/local_store.rs");
         let thumbnail = include_str!("../../ui/components/thumbnail-card.slint");
-        let waterfall_column = include_str!("../../ui/components/waterfall-column.slint");
         let virtualized = include_str!("../../ui/components/virtualized-gallery.slint");
 
         for property in [
             "generation-gallery-layout",
             "asset-gallery-layout",
-            "inspiration-gallery-layout",
         ] {
             assert!(
                 state.contains(property),
@@ -2175,8 +2172,6 @@ mod tests {
         assert!(panel.contains("preference-key: \"generation\";"));
         assert!(assets.contains("mode <=> AppState.asset-gallery-layout;"));
         assert!(assets.contains("preference-key: \"assets\";"));
-        assert!(inspiration.contains("mode <=> AppState.inspiration-gallery-layout;"));
-        assert!(inspiration.contains("preference-key: \"inspiration\";"));
         assert!(state.contains("callback save-gallery-layout(string, string);"));
         assert!(app.contains("state.on_save_gallery_layout"));
         assert!(app.contains("save_device_settings(&app);"));
@@ -2184,10 +2179,6 @@ mod tests {
         assert!(profile.contains("state.set_generation_gallery_layout"));
         assert!(thumbnail.contains("in property <bool> masonry: false;"));
         assert!(thumbnail.contains("root.item.height / root.item.width"));
-        assert!(waterfall_column.contains("masonry: true;"));
-        assert!(waterfall_column.contains("in root.column-length(): ThumbnailCard"));
-        assert!(waterfall_column.contains("root.items[root.source-index(index)]"));
-        assert!(!waterfall_column.contains("for item[index] in root.items"));
         assert!(virtualized.contains("for placement in root.placements: ThumbnailCard"));
         assert!(virtualized.contains("for loader in root.loaders: GenerationLoadingCard"));
         assert!(panel.contains(
@@ -2289,9 +2280,8 @@ mod tests {
     fn gallery_pagination_is_edge_triggered_during_continuous_scrolling() {
         let assets = include_str!("../../ui/components/asset-gallery.slint");
         let generations = include_str!("../../ui/components/generation-result-panel.slint");
-        let inspiration = include_str!("../../ui/pages/inspiration-page.slint");
 
-        for source in [assets, generations, inspiration] {
+        for source in [assets, generations] {
             assert!(source.contains("property <bool> load-more-armed: true;"));
             assert!(source.contains("property <length> last-load-bottom: -10000px;"));
             assert!(source.contains("pagination-key"));
@@ -2304,9 +2294,6 @@ mod tests {
         }
         assert!(assets.contains("in property <string> pagination-key: \"\";"));
         assert!(generations.contains("property <string> pagination-key: AppState.asset-type;"));
-        assert!(inspiration.contains(
-            "property <string> pagination-key: AppState.inspiration-category-filter;"
-        ));
         let assets_page = include_str!("../../ui/pages/assets-page.slint");
         assert!(assets_page.contains("pagination-key: AppState.asset-category-filter;"));
     }
@@ -2317,12 +2304,10 @@ mod tests {
             serde_json::from_str("{}").expect("deserialize legacy user profile");
         assert_eq!(legacy.ui_preferences.generation_gallery_layout, "grid");
         assert_eq!(legacy.ui_preferences.asset_gallery_layout, "grid");
-        assert_eq!(legacy.ui_preferences.inspiration_gallery_layout, "grid");
 
         let saved = DeviceSettings {
             generation_gallery_layout: "waterfall".to_string(),
             asset_gallery_layout: "waterfall".to_string(),
-            inspiration_gallery_layout: "waterfall".to_string(),
             ..DeviceSettings::default()
         };
         let serialized = serde_json::to_string(&saved).expect("serialize user profile");
@@ -2471,7 +2456,6 @@ mod tests {
         assert!(state.get_output_dir().is_empty());
         assert!(context.store.borrow().assets.is_empty());
         assert!(context.store.borrow().generations.is_empty());
-        assert!(context.store.borrow().inspiration.is_empty());
         assert_eq!(
             fs::read(private.join("user-profile.json")).unwrap(),
             b"preserve-private"
@@ -4019,12 +4003,14 @@ mod tests {
         state.set_contact_popup_open(false);
         state.set_page("canvas".into());
         state.set_canvas_workflow_id("upgrade-evolution".into());
-        state.set_assets(ModelRc::new(VecModel::from(vec![AssetItem {
+        let mock_assets = vec![AssetItem {
             id: "asset-1".into(),
             title: "测试资产".into(),
             source_path: "asset-1.png".into(),
             ..Default::default()
-        }])));
+        }];
+        state.set_assets(ModelRc::new(VecModel::from(mock_assets.clone())));
+        state.set_asset_picker_items(ModelRc::new(VecModel::from(mock_assets)));
         state.on_refresh_assets(|| {});
         let local_picker_calls = Rc::new(Cell::new(0));
         let local_picker_calls_for_callback = local_picker_calls.clone();
@@ -4046,6 +4032,11 @@ mod tests {
         let local = ElementHandle::find_by_accessible_label(&app, "本地上传")
             .next()
             .expect("local upload source option");
+        assert!(
+            ElementHandle::find_by_accessible_label(&app, "粘贴剪贴板图片 (Ctrl+V)")
+                .next()
+                .is_some()
+        );
         assert!(ElementHandle::find_by_accessible_label(&app, "从我的资产选择")
             .next()
             .is_some());
@@ -7481,9 +7472,9 @@ mod tests {
         assert!(viewer.contains("component ViewerFooterActionButton"));
         assert!(viewer.contains("viewer-footer-actions := HorizontalLayout"));
         assert!(viewer.contains(
-            "if AppState.viewer-source != \"reference\" && AppState.viewer-source != \"inspiration\" && !root.image-fullscreen: Rectangle"
+            "if AppState.viewer-source != \"reference\" && !root.image-fullscreen: Rectangle"
         ));
-        assert!(viewer.contains("AppState.viewer-source == \"inspiration\" ? parent.height - 96px"));
+        assert!(viewer.contains(": parent.height - 172px);"));
         assert_eq!(viewer.matches("ViewerFooterActionButton {").count(), 5);
         assert!(viewer.contains("AppState.viewer-download-image();"));
         assert!(viewer.contains("AppState.viewer-use-reference();"));
@@ -7716,7 +7707,7 @@ mod tests {
         let repeat = viewer
             .split("viewer-repeat-card := Rectangle")
             .nth(1)
-            .and_then(|value| value.split("if AppState.viewer-source == \"inspiration\"").next())
+            .and_then(|value| value.split("expand-detail-touch := TouchArea").next())
             .expect("viewer right-side repeat actions");
         assert!(tools.contains("label: AppState.en ? \"Local Edit\" : \"局部修改\";"));
         assert!(tools.contains("clicked => { AppState.viewer-open-image-editor(); }"));
@@ -8590,7 +8581,7 @@ mod tests {
             .nth(1)
             .and_then(|value| {
                 value
-                    .split("if AppState.viewer-source == \"inspiration\"")
+                    .split("expand-detail-touch := TouchArea")
                     .next()
             })
             .expect("viewer repeat card");
