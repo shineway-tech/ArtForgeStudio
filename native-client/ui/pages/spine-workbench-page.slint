@@ -1,4 +1,5 @@
 import { AppState } from "../app-state.slint";
+import { AppTheme } from "../theme.slint";
 import { DialogCloseButton } from "../components/dialog-close-button.slint";
 
 component SpineChip inherits Rectangle {
@@ -10,15 +11,15 @@ component SpineChip inherits Rectangle {
     height: 28px;
     width: max(40px, txt.preferred-width + 20px);
     border-radius: 7px;
-    background: root.active ? #10b9812e : (touch.has-hover && !root.disabled ? #1c2836 : #121b26);
+    background: root.active ? AppTheme.accent.with-alpha(0.18) : (touch.has-hover && !root.disabled ? AppTheme.accent.with-alpha(0.08) : AppTheme.panel-soft);
     border-width: 1px;
-    border-color: root.active ? #10b981 : (touch.has-hover && !root.disabled ? #334155 : #223042);
+    border-color: root.active ? AppTheme.accent : AppTheme.border;
 
     txt := Text {
         width: parent.width;
         height: parent.height;
         text: root.label;
-        color: root.disabled ? #475569 : (root.active ? #34d399 : #cbd5e1);
+        color: root.disabled ? AppTheme.weak : (root.active ? AppTheme.accent : AppTheme.muted);
         font-size: 12px;
         font-weight: root.active ? 600 : 400;
         horizontal-alignment: center;
@@ -46,32 +47,32 @@ component SpineActionBtn inherits Rectangle {
     width: max(58px, lbl.preferred-width + 24px);
     border-radius: 8px;
     background: root.disabled
-        ? #16202c
+        ? AppTheme.panel-soft
         : (root.primary
-            ? (touch.pressed ? #059669 : (touch.has-hover ? #10b981 : #0ea572))
+            ? (touch.pressed || touch.has-hover ? AppTheme.accent-dark : AppTheme.accent)
             : (root.danger
-                ? (touch.has-hover ? #ef444438 : #ef444420)
+                ? (touch.has-hover ? AppTheme.danger.with-alpha(0.22) : AppTheme.danger.with-alpha(0.13))
                 : (root.accent-outline
-                    ? (touch.has-hover ? #10b9812c : #10b98118)
-                    : (touch.has-hover ? #1e2d3f : #141f2d))));
+                    ? (touch.has-hover ? AppTheme.accent.with-alpha(0.17) : AppTheme.accent.with-alpha(0.09))
+                    : (touch.has-hover ? AppTheme.accent.with-alpha(0.08) : AppTheme.panel-soft))));
     border-width: 1px;
     border-color: root.disabled
-        ? #223042
+        ? AppTheme.border
         : (root.primary
-            ? #34d399
+            ? AppTheme.accent
             : (root.danger
-                ? #ef444488
-                : (root.accent-outline ? #10b98180 : #29394d)));
+                ? AppTheme.danger.with-alpha(0.53)
+                : (root.accent-outline ? AppTheme.accent.with-alpha(0.50) : AppTheme.border)));
 
     lbl := Text {
         width: parent.width;
         height: parent.height;
         text: root.label;
         color: root.disabled
-            ? #475569
+            ? AppTheme.weak
             : (root.primary
-                ? #042f2e
-                : (root.danger ? #fca5a5 : (root.accent-outline ? #34d399 : #e2e8f0)));
+                ? (AppState.theme-id == "light" || AppState.theme-id == "user" || AppState.theme-id == "cream" || AppState.theme-id == "deep" ? AppTheme.panel : AppTheme.text)
+                : (root.danger ? AppTheme.danger : (root.accent-outline ? AppTheme.accent : AppTheme.text)));
         font-size: 12px;
         font-weight: root.primary || root.accent-outline ? 600 : 500;
         horizontal-alignment: center;
@@ -95,7 +96,7 @@ component SpineAnimControlBar inherits HorizontalLayout {
 
     if root.show-label: Text {
         text: AppState.en ? "Animation" : "预览动作";
-        color: #94a3b8;
+        color: AppTheme.weak;
         font-size: 12px;
         vertical-alignment: center;
     }
@@ -105,16 +106,16 @@ component SpineAnimControlBar inherits HorizontalLayout {
         horizontal-stretch: 1;
         height: 34px;
         border-radius: 8px;
-        background: dd-touch.has-hover ? #152130 : #0e1620;
+        background: dd-touch.has-hover ? AppTheme.accent.with-alpha(0.06) : AppTheme.panel-soft;
         border-width: 1px;
-        border-color: AppState.spine-anim-dropdown-open ? #10b981 : (dd-touch.has-hover ? #334155 : #243447);
+        border-color: AppState.spine-anim-dropdown-open ? AppTheme.accent : AppTheme.border;
 
         Text {
             x: 12px;
             width: parent.width - 34px;
             height: parent.height;
             text: AppState.spine-selected-animation == "" ? "idle" : AppState.spine-selected-animation;
-            color: #f1f5f9;
+            color: AppTheme.text;
             font-size: 13px;
             font-weight: 500;
             vertical-alignment: center;
@@ -126,7 +127,7 @@ component SpineAnimControlBar inherits HorizontalLayout {
             width: 14px;
             height: 14px;
             source: @image-url("../../assets/icons/dropdown.svg");
-            colorize: #94a3b8;
+            colorize: AppTheme.weak;
             image-fit: contain;
         }
         dd-touch := TouchArea {
@@ -144,15 +145,15 @@ component SpineAnimControlBar inherits HorizontalLayout {
         width: 34px;
         height: 34px;
         border-radius: 8px;
-        background: play-touch.has-hover ? #10b98134 : #10b98120;
+        background: play-touch.has-hover ? AppTheme.accent.with-alpha(0.20) : AppTheme.accent.with-alpha(0.13);
         border-width: 1px;
-        border-color: #10b98188;
+        border-color: AppTheme.accent.with-alpha(0.53);
 
         Text {
             width: parent.width;
             height: parent.height;
             text: AppState.spine-playing ? "||" : "▶";
-            color: #34d399;
+            color: AppTheme.accent;
             font-size: 12px;
             font-weight: 700;
             horizontal-alignment: center;
@@ -184,7 +185,7 @@ component SpinePreviewCanvas inherits Rectangle {
     background: #0d141c;
     border-radius: 10px;
     border-width: 1px;
-    border-color: #1e2b3a;
+    border-color: AppTheme.border;
     clip: true;
 
     Image {
@@ -200,14 +201,14 @@ component SpinePreviewCanvas inherits Rectangle {
         width: title-txt.preferred-width + 18px;
         height: 24px;
         border-radius: 6px;
-        background: #0b1117d6;
+        background: AppTheme.panel.with-alpha(0.84);
         border-width: 1px;
-        border-color: #243447;
+        border-color: AppTheme.border;
         title-txt := Text {
             x: 9px;
             y: (parent.height - self.preferred-height) / 2;
             text: root.title;
-            color: #e2e8f0;
+            color: AppTheme.text;
             font-size: 11px;
             font-weight: 500;
         }
@@ -265,16 +266,16 @@ component SpinePreviewCanvas inherits Rectangle {
         width: min(230px, parent.width - 134px);
         height: 52px;
         border-radius: 8px;
-        background: #0b1117e2;
+        background: AppTheme.panel.with-alpha(0.89);
         border-width: 1px;
-        border-color: #10b98170;
+        border-color: AppTheme.accent.with-alpha(0.44);
 
         Text {
             x: 10px;
             y: 7px;
             width: parent.width - 20px;
             text: (AppState.en ? "Selected: " : "选中部件：") + AppState.spine-selected-slot-name;
-            color: #38bdf8;
+            color: AppTheme.accent;
             font-size: 11px;
             font-weight: 700;
             overflow: elide;
@@ -284,7 +285,7 @@ component SpinePreviewCanvas inherits Rectangle {
             y: 27px;
             width: parent.width - 20px;
             text: AppState.spine-selected-slot-status + " · " + AppState.spine-selected-slot-size + " · " + AppState.spine-selected-slot-fit-score + (AppState.en ? "pt" : "分");
-            color: #cbd5e1;
+            color: AppTheme.muted;
             font-size: 10px;
             overflow: elide;
         }
@@ -296,16 +297,16 @@ component SpinePreviewCanvas inherits Rectangle {
         width: 104px;
         height: 26px;
         border-radius: 6px;
-        background: #0b1117dc;
+        background: AppTheme.panel.with-alpha(0.86);
         border-width: 1px;
-        border-color: #243447;
+        border-color: AppTheme.border;
 
         Text {
             x: 8px;
             width: 44px;
             height: parent.height;
             text: AppState.spine-zoom-percent + "%";
-            color: #cbd5e1;
+            color: AppTheme.muted;
             font-size: 11px;
             vertical-alignment: center;
         }
@@ -315,12 +316,12 @@ component SpinePreviewCanvas inherits Rectangle {
             width: 46px;
             height: 20px;
             border-radius: 4px;
-            background: fit-touch.has-hover ? #1e2d3f : #141f2d;
+            background: fit-touch.has-hover ? AppTheme.accent.with-alpha(0.08) : AppTheme.panel-soft;
             Text {
                 width: parent.width;
                 height: parent.height;
                 text: AppState.en ? "Fit" : "适配";
-                color: #94a3b8;
+                color: AppTheme.weak;
                 font-size: 11px;
                 horizontal-alignment: center;
                 vertical-alignment: center;
@@ -336,7 +337,7 @@ component SpinePreviewCanvas inherits Rectangle {
 }
 
 export component SpineWorkbenchPage inherits Rectangle {
-    background: #0b1117;
+    background: AppTheme.bg;
     property <bool> concept-prompt-expanded: false;
 
     VerticalLayout {
@@ -350,10 +351,10 @@ export component SpineWorkbenchPage inherits Rectangle {
         // =====================================================================
         Rectangle {
             height: 54px;
-            background: #101822;
+            background: AppTheme.panel;
             border-radius: 12px;
             border-width: 1px;
-            border-color: #1e2b3a;
+            border-color: AppTheme.border;
 
             Text {
                 x: 16px;
@@ -364,7 +365,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                     : (AppState.spine-subview == "calibrate"
                         ? (AppState.en ? "Part Calibration" : "部件校准")
                         : (AppState.en ? "Spine Animation Workbench" : "Spine 工作台"));
-                color: #f8fafc;
+                color: AppTheme.text;
                 font-size: 17px;
                 font-weight: 700;
                 overflow: elide;
@@ -384,7 +385,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                         : (AppState.en
                             ? "Preview Spine 4.2 templates, generate AI character reskins, calibrate parts & export multi-skin packages."
                             : "浏览 Spine 4.2 模板、AI 生成角色换皮与拆件图集、双屏校准并导出标准多皮肤包。"));
-                color: #94a3b8;
+                color: AppTheme.weak;
                 font-size: 11px;
                 overflow: elide;
             }
@@ -401,14 +402,14 @@ export component SpineWorkbenchPage inherits Rectangle {
                     width: 84px;
                     height: 32px;
                     border-radius: 8px;
-                    background: #10b9811c;
+                    background: AppTheme.accent.with-alpha(0.11);
                     border-width: 1px;
-                    border-color: #10b98166;
+                    border-color: AppTheme.accent.with-alpha(0.40);
                     Text {
                         width: parent.width;
                         height: parent.height;
                         text: "Spine 4.2.23";
-                        color: #34d399;
+                        color: AppTheme.accent;
                         font-size: 11px;
                         font-weight: 600;
                         horizontal-alignment: center;
@@ -437,16 +438,16 @@ export component SpineWorkbenchPage inherits Rectangle {
         if AppState.spine-status-message != "": Rectangle {
             height: 32px;
             border-radius: 8px;
-            background: AppState.spine-status-is-error ? #ef44441f : #10b9811f;
+            background: AppState.spine-status-is-error ? AppTheme.danger.with-alpha(0.12) : AppTheme.accent.with-alpha(0.12);
             border-width: 1px;
-            border-color: AppState.spine-status-is-error ? #ef444466 : #10b98166;
+            border-color: AppState.spine-status-is-error ? AppTheme.danger.with-alpha(0.40) : AppTheme.accent.with-alpha(0.40);
 
             Text {
                 x: 12px;
                 width: parent.width - 52px;
                 height: parent.height;
                 text: AppState.spine-status-message;
-                color: AppState.spine-status-is-error ? #fca5a5 : #6ee7b7;
+                color: AppState.spine-status-is-error ? AppTheme.danger : AppTheme.success;
                 font-size: 12px;
                 vertical-alignment: center;
                 overflow: elide;
@@ -462,7 +463,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                     width: parent.width;
                     height: parent.height;
                     text: "×";
-                    color: #94a3b8;
+                    color: AppTheme.weak;
                     font-size: 14px;
                     horizontal-alignment: center;
                     vertical-alignment: center;
@@ -512,10 +513,10 @@ export component SpineWorkbenchPage inherits Rectangle {
                 // LEFT PANEL: Filters + 2-Column Template Grid / My Creations
                 Rectangle {
                     horizontal-stretch: 52;
-                    background: #101822;
+                    background: AppTheme.panel;
                     border-radius: 12px;
                     border-width: 1px;
-                    border-color: #1e2b3a;
+                    border-color: AppTheme.border;
 
                     VerticalLayout {
                         padding: 12px;
@@ -528,7 +529,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                                 height: 28px;
                                 spacing: 6px;
                                 alignment: start;
-                                Text { text: AppState.en ? "Type" : "类型"; color: #64748b; font-size: 12px; vertical-alignment: center; width: 38px; }
+                                Text { text: AppState.en ? "Type" : "类型"; color: AppTheme.muted; font-size: 12px; vertical-alignment: center; width: 38px; }
                                 SpineChip { label: AppState.en ? "All" : "全部"; active: AppState.spine-filter-kind == "all"; clicked => { AppState.spine-set-filter-kind("all"); } }
                                 SpineChip { label: AppState.en ? "Character" : "角色"; active: AppState.spine-filter-kind == "character"; clicked => { AppState.spine-set-filter-kind("character"); } }
                                 SpineChip { label: AppState.en ? "VFX" : "特效"; active: AppState.spine-filter-kind == "vfx"; clicked => { AppState.spine-set-filter-kind("vfx"); } }
@@ -538,7 +539,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                                 height: 28px;
                                 spacing: 6px;
                                 alignment: start;
-                                Text { text: AppState.en ? "Tag" : "分类"; color: #64748b; font-size: 12px; vertical-alignment: center; width: 38px; }
+                                Text { text: AppState.en ? "Tag" : "分类"; color: AppTheme.muted; font-size: 12px; vertical-alignment: center; width: 38px; }
                                 SpineChip { label: AppState.en ? "All" : "全部"; active: AppState.spine-filter-category == "all"; clicked => { AppState.spine-set-filter-category("all"); } }
                                 SpineChip { label: AppState.en ? "Chibi" : "Q版"; active: AppState.spine-filter-category == "chibi"; clicked => { AppState.spine-set-filter-category("chibi"); } }
                                 SpineChip { label: AppState.en ? "Hero" : "人物"; active: AppState.spine-filter-category == "human"; clicked => { AppState.spine-set-filter-category("human"); } }
@@ -550,15 +551,15 @@ export component SpineWorkbenchPage inherits Rectangle {
                             Rectangle {
                                 height: 34px;
                                 border-radius: 8px;
-                                background: #0c131b;
+                                background: AppTheme.panel-soft;
                                 border-width: 1px;
-                                border-color: #223042;
+                                border-color: AppTheme.border;
                                 TextInput {
                                     x: 12px;
                                     width: parent.width - 24px;
                                     height: parent.height;
                                     text <=> AppState.spine-search-query;
-                                    color: #f1f5f9;
+                                    color: AppTheme.text;
                                     font-size: 12px;
                                     vertical-alignment: center;
                                     edited => { AppState.spine-set-search-query(self.text); }
@@ -567,7 +568,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                                     x: 12px;
                                     height: parent.height;
                                     text: AppState.en ? "Search template name..." : "搜索模板名称...";
-                                    color: #64748b;
+                                    color: AppTheme.muted;
                                     font-size: 12px;
                                     vertical-alignment: center;
                                 }
@@ -586,7 +587,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                                 width: parent.width;
                                 y: 48px;
                                 text: AppState.en ? "No matching templates. Click 'Import' to load a Spine 4.2 JSON." : "暂无匹配的模板，可切换筛选或点击右上角「导入模板」。";
-                                color: #64748b;
+                                color: AppTheme.muted;
                                 font-size: 12px;
                                 horizontal-alignment: center;
                             }
@@ -597,9 +598,9 @@ export component SpineWorkbenchPage inherits Rectangle {
                                 width: parent.card-w;
                                 height: parent.card-h;
                                 border-radius: 10px;
-                                background: #0c131b;
+                                background: AppTheme.panel-soft;
                                 border-width: tpl.selected ? 2px : 1px;
-                                border-color: tpl.selected ? #10b981 : (tpl-touch.has-hover ? #334155 : #1e2b3a);
+                                border-color: tpl.selected ? AppTheme.accent : AppTheme.border;
                                 clip: true;
 
                                 Image {
@@ -617,14 +618,14 @@ export component SpineWorkbenchPage inherits Rectangle {
                                     width: cat-txt.preferred-width + 14px;
                                     height: 20px;
                                     border-radius: 5px;
-                                    background: #10b98122;
+                                    background: AppTheme.accent.with-alpha(0.13);
                                     border-width: 1px;
-                                    border-color: #10b98155;
+                                    border-color: AppTheme.accent.with-alpha(0.33);
                                     cat-txt := Text {
                                         x: 7px;
                                         y: (parent.height - self.preferred-height) / 2;
                                         text: tpl.category-label;
-                                        color: #34d399;
+                                        color: AppTheme.accent;
                                         font-size: 10px;
                                         font-weight: 600;
                                     }
@@ -634,13 +635,13 @@ export component SpineWorkbenchPage inherits Rectangle {
                                     y: parent.height - 38px;
                                     width: parent.width;
                                     height: 38px;
-                                    background: #131d2a;
+                                    background: AppTheme.panel-soft;
                                     Text {
                                         x: 10px;
                                         y: 4px;
                                         width: parent.width - 20px;
                                         text: tpl.name;
-                                        color: #f1f5f9;
+                                        color: AppTheme.text;
                                         font-size: 12px;
                                         font-weight: 600;
                                         overflow: elide;
@@ -649,7 +650,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                                         x: 10px;
                                         y: 21px;
                                         text: (AppState.en ? "Anims " : "动作 ") + tpl.animation-count + "  ·  " + (AppState.en ? "Parts " : "部件 ") + tpl.part-count;
-                                        color: #64748b;
+                                        color: AppTheme.muted;
                                         font-size: 10px;
                                     }
                                 }
@@ -667,14 +668,14 @@ export component SpineWorkbenchPage inherits Rectangle {
                                     width: 24px;
                                     height: 24px;
                                     border-radius: 6px;
-                                    background: tpl.favorite ? #f59e0b30 : #16202e;
+                                    background: tpl.favorite ? AppTheme.warning.with-alpha(0.19) : AppTheme.panel-soft;
                                     border-width: 1px;
-                                    border-color: tpl.favorite ? #f59e0b : #29384a;
+                                    border-color: tpl.favorite ? AppTheme.warning : AppTheme.border;
                                     Text {
                                         width: parent.width;
                                         height: parent.height;
                                         text: tpl.favorite ? "★" : "☆";
-                                        color: tpl.favorite ? #fbbf24 : #94a3b8;
+                                        color: tpl.favorite ? AppTheme.warning : AppTheme.weak;
                                         font-size: 13px;
                                         horizontal-alignment: center;
                                         vertical-alignment: center;
@@ -698,7 +699,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                                 width: parent.width;
                                 y: 48px;
                                 text: AppState.en ? "No Spine assets created yet. Pick a template and click '+ Create Asset'." : "还没有创作记录，先在「模板视图」中挑选模板并点击「+ 创建新资源」。";
-                                color: #64748b;
+                                color: AppTheme.muted;
                                 font-size: 12px;
                                 horizontal-alignment: center;
                             }
@@ -708,9 +709,9 @@ export component SpineWorkbenchPage inherits Rectangle {
                                 width: parent.width;
                                 height: 68px;
                                 border-radius: 10px;
-                                background: #0c131b;
+                                background: AppTheme.panel-soft;
                                 border-width: 1px;
-                                border-color: #1e2b3a;
+                                border-color: AppTheme.border;
 
                                 Image {
                                     x: 8px;
@@ -725,7 +726,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                                     y: 12px;
                                     width: parent.width - 218px;
                                     text: res.name;
-                                    color: #f1f5f9;
+                                    color: AppTheme.text;
                                     font-size: 13px;
                                     font-weight: 600;
                                     overflow: elide;
@@ -735,7 +736,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                                     y: 35px;
                                     width: parent.width - 218px;
                                     text: res.template-name + "  ·  " + res.matched-slots + "/" + res.total-slots + " " + (AppState.en ? "parts" : "部件") + "  ·  " + res.created-at;
-                                    color: #64748b;
+                                    color: AppTheme.muted;
                                     font-size: 11px;
                                     overflow: elide;
                                 }
@@ -769,10 +770,10 @@ export component SpineWorkbenchPage inherits Rectangle {
 
                     Rectangle {
                         vertical-stretch: 66;
-                        background: #101822;
+                        background: AppTheme.panel;
                         border-radius: 12px;
                         border-width: 1px;
-                        border-color: #1e2b3a;
+                        border-color: AppTheme.border;
 
                         VerticalLayout {
                             padding: 12px;
@@ -788,7 +789,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                                         text: AppState.spine-selected-template-name == ""
                                             ? (AppState.en ? "Select a template" : "请选择模板")
                                             : AppState.spine-selected-template-name;
-                                        color: #f8fafc;
+                                        color: AppTheme.text;
                                         font-size: 15px;
                                         font-weight: 700;
                                         overflow: elide;
@@ -796,7 +797,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                                     Text {
                                         text: (AppState.en ? "Animations " : "动作 ") + AppState.spine-selected-template-animations-count
                                             + "  ·  " + (AppState.en ? "Parts " : "部件 ") + AppState.spine-selected-template-parts-count;
-                                        color: #94a3b8;
+                                        color: AppTheme.weak;
                                         font-size: 11px;
                                     }
                                 }
@@ -824,10 +825,10 @@ export component SpineWorkbenchPage inherits Rectangle {
                     Rectangle {
                         vertical-stretch: 34;
                         min-height: 150px;
-                        background: #101822;
+                        background: AppTheme.panel;
                         border-radius: 12px;
                         border-width: 1px;
-                        border-color: #1e2b3a;
+                        border-color: AppTheme.border;
 
                         VerticalLayout {
                             padding: 12px;
@@ -839,7 +840,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                                 alignment: start;
                                 Text {
                                     text: AppState.en ? "Assets under this template" : "该模板下的资源";
-                                    color: #e2e8f0;
+                                    color: AppTheme.text;
                                     font-size: 13px;
                                     font-weight: 600;
                                     vertical-alignment: center;
@@ -848,12 +849,12 @@ export component SpineWorkbenchPage inherits Rectangle {
                                     width: 24px;
                                     height: 20px;
                                     border-radius: 10px;
-                                    background: #10b98126;
+                                    background: AppTheme.accent.with-alpha(0.15);
                                     Text {
                                         width: parent.width;
                                         height: parent.height;
                                         text: AppState.spine-template-resources.length;
-                                        color: #34d399;
+                                        color: AppTheme.accent;
                                         font-size: 11px;
                                         font-weight: 700;
                                         horizontal-alignment: center;
@@ -872,7 +873,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                                     text: AppState.en
                                         ? "No assets yet. Click '+ Create Asset' above to start."
                                         : "还没有资源，点击上方「+ 创建新资源」开始制作。";
-                                    color: #64748b;
+                                    color: AppTheme.muted;
                                     font-size: 12px;
                                     horizontal-alignment: center;
                                 }
@@ -882,16 +883,16 @@ export component SpineWorkbenchPage inherits Rectangle {
                                     width: parent.width;
                                     height: 48px;
                                     border-radius: 8px;
-                                    background: #0c131b;
+                                    background: AppTheme.panel-soft;
                                     border-width: 1px;
-                                    border-color: #1e2b3a;
+                                    border-color: AppTheme.border;
 
                                     Text {
                                         x: 12px;
                                         y: 7px;
                                         width: parent.width - 170px;
                                         text: res.name;
-                                        color: #f1f5f9;
+                                        color: AppTheme.text;
                                         font-size: 12px;
                                         font-weight: 600;
                                         overflow: elide;
@@ -901,7 +902,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                                         y: 26px;
                                         text: (res.status == "completed" ? (AppState.en ? "Completed" : "已完成") : (AppState.en ? "Draft" : "校准中"))
                                             + " · " + res.matched-slots + "/" + res.total-slots;
-                                        color: res.status == "completed" ? #34d399 : #94a3b8;
+                                        color: res.status == "completed" ? AppTheme.accent : AppTheme.weak;
                                         font-size: 10px;
                                     }
                                     SpineActionBtn {
@@ -929,10 +930,10 @@ export component SpineWorkbenchPage inherits Rectangle {
             Rectangle {
                 horizontal-stretch: 32;
                 min-width: 290px;
-                background: #101822;
+                background: AppTheme.panel;
                 border-radius: 12px;
                 border-width: 1px;
-                border-color: #1e2b3a;
+                border-color: AppTheme.border;
 
                 VerticalLayout {
                     padding: 14px;
@@ -955,7 +956,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                         alignment: space-between;
                         Text {
                             text: AppState.en ? "Template Animation" : "模板动画";
-                            color: #e2e8f0;
+                            color: AppTheme.text;
                             font-size: 13px;
                             font-weight: 600;
                             vertical-alignment: center;
@@ -964,14 +965,14 @@ export component SpineWorkbenchPage inherits Rectangle {
                             height: 22px;
                             width: tpl-badge-txt.preferred-width + 16px;
                             border-radius: 6px;
-                            background: #10b98122;
+                            background: AppTheme.accent.with-alpha(0.13);
                             border-width: 1px;
-                            border-color: #10b98155;
+                            border-color: AppTheme.accent.with-alpha(0.33);
                             tpl-badge-txt := Text {
                                 width: parent.width;
                                 height: parent.height;
                                 text: AppState.spine-selected-template-name;
-                                color: #34d399;
+                                color: AppTheme.accent;
                                 font-size: 11px;
                                 font-weight: 600;
                                 horizontal-alignment: center;
@@ -1003,9 +1004,9 @@ export component SpineWorkbenchPage inherits Rectangle {
                 Rectangle {
                     height: 54px;
                     border-radius: 12px;
-                    background: #101822;
+                    background: AppTheme.panel;
                     border-width: 1px;
-                    border-color: #1e2b3a;
+                    border-color: AppTheme.border;
 
                     HorizontalLayout {
                         padding-left: 14px;
@@ -1021,16 +1022,16 @@ export component SpineWorkbenchPage inherits Rectangle {
                                 width: 34px;
                                 height: 34px;
                                 border-radius: 9px;
-                                background: #10b98122;
+                                background: AppTheme.accent.with-alpha(0.13);
                                 border-width: 1px;
-                                border-color: #10b98155;
+                                border-color: AppTheme.accent.with-alpha(0.33);
                                 Image {
                                     x: 9px;
                                     y: 9px;
                                     width: 16px;
                                     height: 16px;
                                     source: @image-url("../../assets/icons/ai-creation.svg");
-                                    colorize: #34d399;
+                                    colorize: AppTheme.accent;
                                     image-fit: contain;
                                 }
                             }
@@ -1039,7 +1040,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                                 spacing: 2px;
                                 Text {
                                     text: AppState.en ? "Generate Character Concept" : "生成资源形象";
-                                    color: #f8fafc;
+                                    color: AppTheme.text;
                                     font-size: 14px;
                                     font-weight: 700;
                                 }
@@ -1047,7 +1048,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                                     text: AppState.en
                                         ? "Generate character concepts matching the template pose, then generate all parts at once."
                                         : "先用模板姿态生成新资源形象，确认后再一次生成整套部件。";
-                                    color: #64748b;
+                                    color: AppTheme.muted;
                                     font-size: 11px;
                                     overflow: elide;
                                 }
@@ -1077,9 +1078,9 @@ export component SpineWorkbenchPage inherits Rectangle {
                     vertical-stretch: 0;
                     height: 224px;
                     border-radius: 12px;
-                    background: #101822;
+                    background: AppTheme.panel;
                     border-width: 1px;
-                    border-color: #1e2b3a;
+                    border-color: AppTheme.border;
 
                     HorizontalLayout {
                         padding: 14px;
@@ -1099,14 +1100,14 @@ export component SpineWorkbenchPage inherits Rectangle {
                                     alignment: start;
                                     Text {
                                         text: AppState.en ? "Character Ref" : "角色参考图";
-                                        color: #e2e8f0;
+                                        color: AppTheme.text;
                                         font-size: 12px;
                                         font-weight: 600;
                                         vertical-alignment: center;
                                     }
                                     Text {
                                         text: AppState.en ? "1" : "1 张";
-                                        color: #64748b;
+                                        color: AppTheme.muted;
                                         font-size: 10px;
                                         vertical-alignment: center;
                                     }
@@ -1115,12 +1116,12 @@ export component SpineWorkbenchPage inherits Rectangle {
                                     width: 44px;
                                     height: 18px;
                                     border-radius: 5px;
-                                    background: paste-ref-touch.has-hover ? #1e3a32 : #111c26;
+                                    background: paste-ref-touch.has-hover ? AppTheme.accent.with-alpha(0.20) : AppTheme.panel-soft;
                                     border-width: 1px;
-                                    border-color: paste-ref-touch.has-hover ? #10b98188 : #223042;
+                                    border-color: paste-ref-touch.has-hover ? AppTheme.accent.with-alpha(0.53) : AppTheme.border;
                                     Text {
                                         text: AppState.en ? "Paste" : "粘贴";
-                                        color: paste-ref-touch.has-hover ? #6ee7b7 : #94a3b8;
+                                        color: paste-ref-touch.has-hover ? AppTheme.success : AppTheme.weak;
                                         font-size: 10px;
                                         horizontal-alignment: center;
                                         vertical-alignment: center;
@@ -1135,9 +1136,9 @@ export component SpineWorkbenchPage inherits Rectangle {
                             Rectangle {
                                 vertical-stretch: 1;
                                 border-radius: 10px;
-                                background: ref-drop.has-drag ? #102a24 : (ref-touch.has-hover ? #131f2d : #0c131b);
+                                background: ref-drop.has-drag ? AppTheme.accent.with-alpha(0.12) : (ref-touch.has-hover ? AppTheme.accent.with-alpha(0.06) : AppTheme.panel-soft);
                                 border-width: ref-drop.has-drag ? 1.5px : 1px;
-                                border-color: ref-drop.has-drag ? #34d399 : (AppState.spine-concept-ref-name != "" ? #10b98188 : (ref-touch.has-hover ? #334155 : #223042));
+                                border-color: ref-drop.has-drag ? AppTheme.accent : (AppState.spine-concept-ref-name != "" ? AppTheme.accent.with-alpha(0.53) : AppTheme.border);
                                 clip: true;
 
                                 ref-drop := DropArea {
@@ -1161,7 +1162,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                                             width: 24px;
                                             height: 24px;
                                             source: @image-url("../../assets/icons/image.svg");
-                                            colorize: #34d399;
+                                            colorize: AppTheme.accent;
                                             image-fit: contain;
                                         }
                                     }
@@ -1169,14 +1170,14 @@ export component SpineWorkbenchPage inherits Rectangle {
                                         text: ref-drop.has-drag
                                             ? (AppState.en ? "Release to upload" : "松开上传参考图")
                                             : (AppState.en ? "Choose / Drop Image" : "点击或拖拽图片");
-                                        color: ref-drop.has-drag ? #6ee7b7 : #cbd5e1;
+                                        color: ref-drop.has-drag ? AppTheme.success : AppTheme.muted;
                                         font-size: 12px;
                                         font-weight: 600;
                                         horizontal-alignment: center;
                                     }
                                     Text {
                                         text: AppState.en ? "Drag & drop or Paste · PNG/JPG/WebP" : "支持拖拽或点右上角粘贴 · PNG/JPG";
-                                        color: #64748b;
+                                        color: AppTheme.muted;
                                         font-size: 10px;
                                         horizontal-alignment: center;
                                         wrap: word-wrap;
@@ -1196,13 +1197,13 @@ export component SpineWorkbenchPage inherits Rectangle {
                                     y: parent.height - 24px;
                                     width: parent.width;
                                     height: 24px;
-                                    background: #0b1117e0;
+                                    background: AppTheme.panel.with-alpha(0.88);
                                     Text {
                                         x: 8px;
                                         width: parent.width - 42px;
                                         height: parent.height;
                                         text: AppState.spine-concept-ref-name;
-                                        color: #cbd5e1;
+                                        color: AppTheme.muted;
                                         font-size: 10px;
                                         vertical-alignment: center;
                                         overflow: elide;
@@ -1222,14 +1223,14 @@ export component SpineWorkbenchPage inherits Rectangle {
                                     width: 20px;
                                     height: 20px;
                                     border-radius: 5px;
-                                    background: #0b1117cc;
+                                    background: AppTheme.panel.with-alpha(0.80);
                                     border-width: 1px;
-                                    border-color: #ef444466;
+                                    border-color: AppTheme.danger.with-alpha(0.40);
                                     Text {
                                         width: parent.width;
                                         height: parent.height;
                                         text: "×";
-                                        color: #fca5a5;
+                                        color: AppTheme.danger;
                                         font-size: 12px;
                                         horizontal-alignment: center;
                                         vertical-alignment: center;
@@ -1251,22 +1252,22 @@ export component SpineWorkbenchPage inherits Rectangle {
 
                             Text {
                                 text: AppState.en ? "Asset Name" : "资源名称";
-                                color: #cbd5e1;
+                                color: AppTheme.muted;
                                 font-size: 11px;
                                 font-weight: 600;
                             }
                             Rectangle {
                                 height: 32px;
                                 border-radius: 7px;
-                                background: #0c131b;
+                                background: AppTheme.panel-soft;
                                 border-width: 1px;
-                                border-color: #243244;
+                                border-color: AppTheme.border;
                                 TextInput {
                                     x: 10px;
                                     width: parent.width - 20px;
                                     height: parent.height;
                                     text <=> AppState.spine-resource-name-draft;
-                                    color: #f8fafc;
+                                    color: AppTheme.text;
                                     font-size: 12px;
                                     font-weight: 500;
                                     vertical-alignment: center;
@@ -1275,16 +1276,16 @@ export component SpineWorkbenchPage inherits Rectangle {
 
                             Text {
                                 text: AppState.en ? "Appearance & Style Description" : "形象与风格描述";
-                                color: #cbd5e1;
+                                color: AppTheme.muted;
                                 font-size: 11px;
                                 font-weight: 600;
                             }
                             Rectangle {
                                 vertical-stretch: 1;
                                 border-radius: 8px;
-                                background: #0c131b;
+                                background: AppTheme.panel-soft;
                                 border-width: 1px;
-                                border-color: concept-prompt-input.has-focus ? #10b98188 : #243244;
+                                border-color: concept-prompt-input.has-focus ? AppTheme.accent.with-alpha(0.53) : AppTheme.border;
                                 clip: true;
 
                                 concept-prompt-flick := Flickable {
@@ -1302,7 +1303,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                                         width: parent.width;
                                         height: max(parent.height, self.preferred-height);
                                         text <=> AppState.spine-concept-prompt;
-                                        color: #f1f5f9;
+                                        color: AppTheme.text;
                                         font-size: 12px;
                                         single-line: false;
                                         wrap: word-wrap;
@@ -1315,7 +1316,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                                     text: AppState.en
                                         ? "e.g. Fantasy stylized warrior hero, ornate armor & glowing weapon, warm gold and emerald palette..."
                                         : "本次生成任务要求:生成魔兽世界游戏风格的兽族游戏角色形象，配色突出色系（仅作用于当前 Spine 工作台）";
-                                    color: #64748b;
+                                    color: AppTheme.muted;
                                     font-size: 11px;
                                     wrap: word-wrap;
                                 }
@@ -1327,9 +1328,9 @@ export component SpineWorkbenchPage inherits Rectangle {
                                     width: 26px;
                                     height: 26px;
                                     border-radius: 6px;
-                                    background: concept-expand-touch.has-hover ? #132824 : #101822;
+                                    background: concept-expand-touch.has-hover ? AppTheme.accent.with-alpha(0.08) : AppTheme.panel;
                                     border-width: 1px;
-                                    border-color: concept-expand-touch.has-hover ? #10b981 : #243244;
+                                    border-color: concept-expand-touch.has-hover ? AppTheme.accent : AppTheme.border;
 
                                     Image {
                                         x: 5px;
@@ -1337,7 +1338,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                                         width: 16px;
                                         height: 16px;
                                         source: @image-url("../../assets/icons/fit.svg");
-                                        colorize: concept-expand-touch.has-hover ? #34d399 : #94a3b8;
+                                        colorize: concept-expand-touch.has-hover ? AppTheme.accent : AppTheme.weak;
                                         image-fit: contain;
                                     }
 
@@ -1363,7 +1364,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                                     text: AppState.en
                                         ? "Formula: Generate [game style] [race/class] character, palette [colors]"
                                         : "本次生成任务要求:生成xxxx游戏风格的xxxx游戏角色形象，配色xxxxx;";
-                                    color: #64748b;
+                                    color: AppTheme.muted;
                                     font-size: 11px;
                                     vertical-alignment: center;
                                     overflow: elide;
@@ -1379,7 +1380,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                             HorizontalLayout {
                                 height: 32px;
                                 spacing: 6px;
-                                Text { text: AppState.en ? "Count" : "形象数量"; color: #94a3b8; font-size: 12px; vertical-alignment: center; }
+                                Text { text: AppState.en ? "Count" : "形象数量"; color: AppTheme.weak; font-size: 12px; vertical-alignment: center; }
                                 for n in [1, 2, 3, 4]: VerticalLayout {
                                     alignment: center;
                                     SpineChip {
@@ -1411,9 +1412,9 @@ export component SpineWorkbenchPage inherits Rectangle {
                 Rectangle {
                     vertical-stretch: 1;
                     border-radius: 12px;
-                    background: #101822;
+                    background: AppTheme.panel;
                     border-width: 1px;
-                    border-color: #1e2b3a;
+                    border-color: AppTheme.border;
 
                     VerticalLayout {
                         padding: 14px;
@@ -1425,7 +1426,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                             alignment: start;
                             Text {
                                 text: AppState.en ? "My Works" : "我的作品";
-                                color: #f1f5f9;
+                                color: AppTheme.text;
                                 font-size: 13px;
                                 font-weight: 700;
                                 vertical-alignment: center;
@@ -1434,7 +1435,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                                 text: AppState.en
                                     ? "Works under this template — pick one to generate parts or calibrate."
                                     : "此模板下的作品，选择后生成部件或进入校准";
-                                color: #64748b;
+                                color: AppTheme.muted;
                                 font-size: 11px;
                                 vertical-alignment: center;
                                 overflow: elide;
@@ -1448,9 +1449,9 @@ export component SpineWorkbenchPage inherits Rectangle {
                             if AppState.spine-candidates.length == 0: Rectangle {
                                 horizontal-stretch: 1;
                                 border-radius: 10px;
-                                background: #0c131b;
+                                background: AppTheme.panel-soft;
                                 border-width: 1px;
-                                border-color: #1a2634;
+                                border-color: AppTheme.border;
 
                                 VerticalLayout {
                                     alignment: center;
@@ -1461,13 +1462,13 @@ export component SpineWorkbenchPage inherits Rectangle {
                                             width: 26px;
                                             height: 26px;
                                             source: @image-url("../../assets/icons/image.svg");
-                                            colorize: #34d399;
+                                            colorize: AppTheme.accent;
                                             image-fit: contain;
                                         }
                                     }
                                     Text {
                                         text: AppState.en ? "No Works Yet" : "暂无作品";
-                                        color: #cbd5e1;
+                                        color: AppTheme.muted;
                                         font-size: 13px;
                                         font-weight: 600;
                                         horizontal-alignment: center;
@@ -1476,7 +1477,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                                         text: AppState.en
                                             ? "Enter a character description above and click Generate, or import local artwork."
                                             : "填写形象描述后点击生成，或点击「导入本地立绘」。";
-                                        color: #64748b;
+                                        color: AppTheme.muted;
                                         font-size: 11px;
                                         horizontal-alignment: center;
                                     }
@@ -1486,9 +1487,9 @@ export component SpineWorkbenchPage inherits Rectangle {
                             for cand in AppState.spine-candidates: Rectangle {
                                 horizontal-stretch: 1;
                                 border-radius: 10px;
-                                background: #0c131b;
+                                background: AppTheme.panel-soft;
                                 border-width: cand.selected ? 2px : 1px;
-                                border-color: cand.selected ? #10b981 : #243244;
+                                border-color: cand.selected ? AppTheme.accent : AppTheme.border;
                                 clip: true;
 
                                 Image {
@@ -1511,12 +1512,12 @@ export component SpineWorkbenchPage inherits Rectangle {
                                     width: 48px;
                                     height: 20px;
                                     border-radius: 6px;
-                                    background: #10b981;
+                                    background: AppTheme.accent;
                                     Text {
                                         width: parent.width;
                                         height: parent.height;
                                         text: AppState.en ? "Picked" : "已选定";
-                                        color: #042f2e;
+                                        color: AppState.theme-id == "light" || AppState.theme-id == "user" || AppState.theme-id == "cream" || AppState.theme-id == "deep" ? AppTheme.panel : AppTheme.text;
                                         font-size: 10px;
                                         font-weight: 700;
                                         horizontal-alignment: center;
@@ -1529,14 +1530,14 @@ export component SpineWorkbenchPage inherits Rectangle {
                                     width: 20px;
                                     height: 20px;
                                     border-radius: 5px;
-                                    background: #0b1117cc;
+                                    background: AppTheme.panel.with-alpha(0.80);
                                     border-width: 1px;
-                                    border-color: #334155;
+                                    border-color: AppTheme.border;
                                     Text {
                                         width: parent.width;
                                         height: parent.height;
                                         text: "×";
-                                        color: #94a3b8;
+                                        color: AppTheme.weak;
                                         font-size: 12px;
                                         horizontal-alignment: center;
                                         vertical-alignment: center;
@@ -1557,9 +1558,9 @@ export component SpineWorkbenchPage inherits Rectangle {
                 Rectangle {
                     height: 54px;
                     border-radius: 12px;
-                    background: #101822;
+                    background: AppTheme.panel;
                     border-width: 1px;
-                    border-color: #1e2b3a;
+                    border-color: AppTheme.border;
 
                     HorizontalLayout {
                         padding-left: 16px;
@@ -1572,7 +1573,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                             spacing: 2px;
                             Text {
                                 text: AppState.en ? "Next: Generate Full Parts Atlas" : "下一步：生成整套部件";
-                                color: #f8fafc;
+                                color: AppTheme.text;
                                 font-size: 13px;
                                 font-weight: 700;
                             }
@@ -1582,7 +1583,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                                     : (AppState.spine-selected-candidate-id == ""
                                         ? (AppState.en ? "Select a work above first." : "请先选择一个作品。")
                                         : (AppState.en ? "Work selected — ready to segment & rig onto Spine skeleton." : "已选定作品，点击右侧按钮生成整套拆件并自动装配到骨骼。"));
-                                color: AppState.spine-busy ? #34d399 : #64748b;
+                                color: AppState.spine-busy ? AppTheme.accent : AppTheme.muted;
                                 font-size: 11px;
                                 overflow: elide;
                             }
@@ -1622,9 +1623,9 @@ export component SpineWorkbenchPage inherits Rectangle {
             Rectangle {
                 height: 46px;
                 border-radius: 10px;
-                background: #101822;
+                background: AppTheme.panel;
                 border-width: 1px;
-                border-color: #1e2b3a;
+                border-color: AppTheme.border;
 
                 HorizontalLayout {
                     padding-left: 10px;
@@ -1647,15 +1648,15 @@ export component SpineWorkbenchPage inherits Rectangle {
                                     width: 170px;
                                     height: 30px;
                                     border-radius: 7px;
-                                    background: #0c131b;
+                                    background: AppTheme.panel-soft;
                                     border-width: 1px;
-                                    border-color: #243244;
+                                    border-color: AppTheme.border;
                                     TextInput {
                                         x: 8px;
                                         width: parent.width - 16px;
                                         height: parent.height;
                                         text <=> AppState.spine-active-resource-name;
-                                        color: #f8fafc;
+                                        color: AppTheme.text;
                                         font-size: 12px;
                                         font-weight: 600;
                                         vertical-alignment: center;
@@ -1721,7 +1722,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                 }
                 Text {
                     text: (AppState.en ? "Synced · " : "两侧同步 · ") + AppState.spine-zoom-percent + "%";
-                    color: #94a3b8;
+                    color: AppTheme.weak;
                     font-size: 12px;
                     vertical-alignment: center;
                 }
@@ -1732,7 +1733,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                 Rectangle { horizontal-stretch: 1; }
                 if AppState.spine-busy: Text {
                     text: AppState.spine-busy-phase + " (" + AppState.spine-busy-progress + "%)";
-                    color: #34d399;
+                    color: AppTheme.accent;
                     font-size: 12px;
                     vertical-alignment: center;
                 }
@@ -1763,10 +1764,10 @@ export component SpineWorkbenchPage inherits Rectangle {
                 // Right Slot Calibration Inspector
                 Rectangle {
                     width: 268px;
-                    background: #101822;
+                    background: AppTheme.panel;
                     border-radius: 10px;
                     border-width: 1px;
-                    border-color: #1e2b3a;
+                    border-color: AppTheme.border;
 
                     VerticalLayout {
                         padding: 10px;
@@ -1774,7 +1775,7 @@ export component SpineWorkbenchPage inherits Rectangle {
 
                         Text {
                             text: AppState.en ? "Selected Part Calibration" : "选中部件校准";
-                            color: #f8fafc;
+                            color: AppTheme.text;
                             font-size: 13px;
                             font-weight: 700;
                         }
@@ -1783,7 +1784,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                             text: AppState.en
                                 ? "Click any part on either preview canvas or choose from the slot list below."
                                 : "点击左侧/右侧画布任意部位，或在下方部件列表中选择 Slot 进行校准。";
-                            color: #64748b;
+                            color: AppTheme.muted;
                             font-size: 11px;
                             wrap: word-wrap;
                         }
@@ -1791,9 +1792,9 @@ export component SpineWorkbenchPage inherits Rectangle {
                         if AppState.spine-selected-slot-name != "": Rectangle {
                             vertical-stretch: 0;
                             border-radius: 8px;
-                            background: #0c131b;
+                            background: AppTheme.panel-soft;
                             border-width: 1px;
-                            border-color: #223042;
+                            border-color: AppTheme.border;
 
                             VerticalLayout {
                                 padding: 8px;
@@ -1804,7 +1805,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                                     Text {
                                         horizontal-stretch: 1;
                                         text: AppState.spine-selected-slot-name;
-                                        color: #38bdf8;
+                                        color: AppTheme.accent;
                                         font-size: 13px;
                                         font-weight: 700;
                                         overflow: elide;
@@ -1813,7 +1814,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                                         width: 68px;
                                         height: 20px;
                                         border-radius: 5px;
-                                        background: AppState.spine-selected-slot-fit-score >= 72 ? #10b98126 : #f59e0b26;
+                                        background: AppState.spine-selected-slot-fit-score >= 72 ? AppTheme.accent.with-alpha(0.15) : AppTheme.warning.with-alpha(0.15);
                                         Text {
                                             width: parent.width;
                                             height: parent.height;
@@ -1821,7 +1822,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                                                 + (AppState.spine-selected-slot-fit-score >= 72
                                                     ? (AppState.en ? "Fit" : "适合")
                                                     : (AppState.en ? "Adjust" : "待调"));
-                                            color: AppState.spine-selected-slot-fit-score >= 72 ? #34d399 : #fbbf24;
+                                            color: AppState.spine-selected-slot-fit-score >= 72 ? AppTheme.accent : AppTheme.warning;
                                             font-size: 10px;
                                             font-weight: 700;
                                             horizontal-alignment: center;
@@ -1833,7 +1834,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                                 Text {
                                     text: (AppState.en ? "Status: " : "状态：") + AppState.spine-selected-slot-status
                                         + "  ·  " + AppState.spine-selected-slot-size;
-                                    color: #94a3b8;
+                                    color: AppTheme.weak;
                                     font-size: 11px;
                                     overflow: elide;
                                 }
@@ -1889,7 +1890,7 @@ export component SpineWorkbenchPage inherits Rectangle {
 
                         Text {
                             text: (AppState.en ? "All Slots (" : "全部部件（") + AppState.spine-slots.length + (AppState.en ? ")" : "）");
-                            color: #94a3b8;
+                            color: AppTheme.weak;
                             font-size: 11px;
                             font-weight: 600;
                         }
@@ -1902,16 +1903,16 @@ export component SpineWorkbenchPage inherits Rectangle {
                                 width: parent.width;
                                 height: 30px;
                                 border-radius: 6px;
-                                background: slot.selected ? #10b98126 : #0c131b;
+                                background: slot.selected ? AppTheme.accent.with-alpha(0.15) : AppTheme.panel-soft;
                                 border-width: 1px;
-                                border-color: slot.selected ? #10b981 : #1e2b3a;
+                                border-color: slot.selected ? AppTheme.accent : AppTheme.border;
 
                                 Text {
                                     x: 8px;
                                     width: parent.width - 78px;
                                     height: parent.height;
                                     text: slot.name + (slot.hidden ? (AppState.en ? " [Hidden]" : " [隐]") : "");
-                                    color: slot.selected ? #34d399 : (slot.hidden ? #64748b : #e2e8f0);
+                                    color: slot.selected ? AppTheme.accent : (slot.hidden ? AppTheme.muted : AppTheme.text);
                                     font-size: 11px;
                                     vertical-alignment: center;
                                     overflow: elide;
@@ -1921,7 +1922,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                                     width: 58px;
                                     height: parent.height;
                                     text: slot.fit-score > 0 ? slot.fit-score + (AppState.en ? "pt" : "分") : slot.match-status;
-                                    color: slot.fit-score >= 72 ? #34d399 : #fbbf24;
+                                    color: slot.fit-score >= 72 ? AppTheme.accent : AppTheme.warning;
                                     font-size: 10px;
                                     horizontal-alignment: right;
                                     vertical-alignment: center;
@@ -1964,9 +1965,9 @@ export component SpineWorkbenchPage inherits Rectangle {
             width: 240px;
             height: min(300px, AppState.spine-animation-names.length * 34px + 12px);
             border-radius: 10px;
-            background: #141d28;
+            background: AppTheme.panel-soft;
             border-width: 1px;
-            border-color: #10b98188;
+            border-color: AppTheme.accent.with-alpha(0.53);
             drop-shadow-blur: 18px;
             drop-shadow-color: #00000099;
 
@@ -1983,15 +1984,15 @@ export component SpineWorkbenchPage inherits Rectangle {
                     height: 32px;
                     border-radius: 6px;
                     background: AppState.spine-selected-animation == anim-name
-                        ? #cbd5e1
-                        : (anim-touch.has-hover ? #1e2d3f : transparent);
+                        ? AppTheme.muted
+                        : (anim-touch.has-hover ? AppTheme.accent.with-alpha(0.08) : transparent);
 
                     Text {
                         x: 12px;
                         width: parent.width - 24px;
                         height: parent.height;
                         text: anim-name;
-                        color: AppState.spine-selected-animation == anim-name ? #0f172a : #e2e8f0;
+                        color: AppState.spine-selected-animation == anim-name ? AppTheme.text : AppTheme.text;
                         font-size: 13px;
                         font-weight: AppState.spine-selected-animation == anim-name ? 700 : 400;
                         vertical-alignment: center;
@@ -2025,9 +2026,9 @@ export component SpineWorkbenchPage inherits Rectangle {
             width: min(980px, parent.width - 36px);
             height: min(650px, parent.height - 36px);
             border-radius: 14px;
-            background: #101822;
+            background: AppTheme.panel;
             border-width: 1px;
-            border-color: #243447;
+            border-color: AppTheme.border;
 
             TouchArea { width: parent.width; height: parent.height; }
 
@@ -2042,7 +2043,7 @@ export component SpineWorkbenchPage inherits Rectangle {
 
                     Text {
                         text: (AppState.en ? "Detail Calibration · " : "调整细节 · ") + AppState.spine-selected-slot-name;
-                        color: #f8fafc;
+                        color: AppTheme.text;
                         font-size: 15px;
                         font-weight: 700;
                         vertical-alignment: center;
@@ -2053,7 +2054,7 @@ export component SpineWorkbenchPage inherits Rectangle {
 
                     if AppState.spine-detail-layer == "overlay": HorizontalLayout {
                         spacing: 4px;
-                        Text { text: AppState.en ? "Ref%" : "模板透明度"; color: #94a3b8; font-size: 11px; vertical-alignment: center; }
+                        Text { text: AppState.en ? "Ref%" : "模板透明度"; color: AppTheme.weak; font-size: 11px; vertical-alignment: center; }
                         for pct in [20, 45, 75]: SpineChip {
                             label: pct + "%";
                             active: AppState.spine-detail-template-opacity == pct;
@@ -2083,9 +2084,9 @@ export component SpineWorkbenchPage inherits Rectangle {
                     Rectangle {
                         width: 340px;
                         border-radius: 10px;
-                        background: #0c131b;
+                        background: AppTheme.panel-soft;
                         border-width: 1px;
-                        border-color: #1e2b3a;
+                        border-color: AppTheme.border;
 
                         VerticalLayout {
                             padding: 12px;
@@ -2104,7 +2105,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                                 spacing: 6px;
                                 HorizontalLayout {
                                     spacing: 4px;
-                                    Text { width: 42px; text: AppState.en ? "Move" : "平移"; color: #94a3b8; font-size: 11px; vertical-alignment: center; }
+                                    Text { width: 42px; text: AppState.en ? "Move" : "平移"; color: AppTheme.weak; font-size: 11px; vertical-alignment: center; }
                                     SpineChip { label: "←4"; clicked => { AppState.spine-nudge-selected-slot(-4, 0); } }
                                     SpineChip { label: "←1"; clicked => { AppState.spine-nudge-selected-slot(-1, 0); } }
                                     SpineChip { label: "→1"; clicked => { AppState.spine-nudge-selected-slot(1, 0); } }
@@ -2112,7 +2113,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                                 }
                                 HorizontalLayout {
                                     spacing: 4px;
-                                    Text { width: 42px; text: "Y"; color: #94a3b8; font-size: 11px; vertical-alignment: center; }
+                                    Text { width: 42px; text: "Y"; color: AppTheme.weak; font-size: 11px; vertical-alignment: center; }
                                     SpineChip { label: "↑4"; clicked => { AppState.spine-nudge-selected-slot(0, 4); } }
                                     SpineChip { label: "↑1"; clicked => { AppState.spine-nudge-selected-slot(0, 1); } }
                                     SpineChip { label: "↓1"; clicked => { AppState.spine-nudge-selected-slot(0, -1); } }
@@ -2120,7 +2121,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                                 }
                                 HorizontalLayout {
                                     spacing: 4px;
-                                    Text { width: 42px; text: AppState.en ? "Rot" : "旋转"; color: #94a3b8; font-size: 11px; vertical-alignment: center; }
+                                    Text { width: 42px; text: AppState.en ? "Rot" : "旋转"; color: AppTheme.weak; font-size: 11px; vertical-alignment: center; }
                                     SpineChip { label: "-15°"; clicked => { AppState.spine-rotate-selected-slot(-15); } }
                                     SpineChip { label: "-2°"; clicked => { AppState.spine-rotate-selected-slot(-2); } }
                                     SpineChip { label: "+2°"; clicked => { AppState.spine-rotate-selected-slot(2); } }
@@ -2128,7 +2129,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                                 }
                                 HorizontalLayout {
                                     spacing: 4px;
-                                    Text { width: 42px; text: AppState.en ? "Scale" : "缩放"; color: #94a3b8; font-size: 11px; vertical-alignment: center; }
+                                    Text { width: 42px; text: AppState.en ? "Scale" : "缩放"; color: AppTheme.weak; font-size: 11px; vertical-alignment: center; }
                                     SpineChip { label: "-10%"; clicked => { AppState.spine-scale-selected-slot(-0.10); } }
                                     SpineChip { label: "-2%"; clicked => { AppState.spine-scale-selected-slot(-0.02); } }
                                     SpineChip { label: "+2%"; clicked => { AppState.spine-scale-selected-slot(0.02); } }
@@ -2141,7 +2142,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                                 spacing: 6px;
                                 Text {
                                     text: AppState.en ? "Select corner & nudge 4×4 bilinear Warp mesh:" : "选择控制角点并微调 4×4 双线性 Warp 网格：";
-                                    color: #94a3b8;
+                                    color: AppTheme.weak;
                                     font-size: 11px;
                                 }
                                 HorizontalLayout {
@@ -2168,20 +2169,20 @@ export component SpineWorkbenchPage inherits Rectangle {
                                 Rectangle {
                                     horizontal-stretch: 1;
                                     border-radius: 8px;
-                                    background: #131c28;
+                                    background: AppTheme.panel-soft;
                                     border-width: 1px;
-                                    border-color: #243244;
+                                    border-color: AppTheme.border;
                                     Image { x: 4px; y: 4px; width: parent.width - 8px; height: parent.height - 24px; source: AppState.spine-detail-tpl-thumb; image-fit: contain; }
-                                    Text { y: parent.height - 19px; width: parent.width; text: AppState.en ? "Template Part" : "模板原部位"; color: #94a3b8; font-size: 10px; horizontal-alignment: center; }
+                                    Text { y: parent.height - 19px; width: parent.width; text: AppState.en ? "Template Part" : "模板原部位"; color: AppTheme.weak; font-size: 10px; horizontal-alignment: center; }
                                 }
                                 Rectangle {
                                     horizontal-stretch: 1;
                                     border-radius: 8px;
-                                    background: #131c28;
+                                    background: AppTheme.panel-soft;
                                     border-width: 1px;
-                                    border-color: #10b98166;
+                                    border-color: AppTheme.accent.with-alpha(0.40);
                                     Image { x: 4px; y: 4px; width: parent.width - 8px; height: parent.height - 24px; source: AppState.spine-detail-res-thumb; image-fit: contain; }
-                                    Text { y: parent.height - 19px; width: parent.width; text: AppState.en ? "Current Reskin" : "新资源 · 当前编辑"; color: #34d399; font-size: 10px; horizontal-alignment: center; }
+                                    Text { y: parent.height - 19px; width: parent.width; text: AppState.en ? "Current Reskin" : "新资源 · 当前编辑"; color: AppTheme.accent; font-size: 10px; horizontal-alignment: center; }
                                 }
                             }
 
@@ -2189,9 +2190,9 @@ export component SpineWorkbenchPage inherits Rectangle {
                             Rectangle {
                                 height: 64px;
                                 border-radius: 8px;
-                                background: #131c28;
+                                background: AppTheme.panel-soft;
                                 border-width: 1px;
-                                border-color: #243244;
+                                border-color: AppTheme.border;
                                 VerticalLayout {
                                     padding: 8px;
                                     spacing: 4px;
@@ -2199,7 +2200,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                                         alignment: space-between;
                                         Text {
                                             text: (AppState.en ? "AI Fit Score: " : "AI 适配评分：") + AppState.spine-selected-slot-fit-score + (AppState.en ? "pt" : " 分");
-                                            color: AppState.spine-selected-slot-fit-score >= 72 ? #34d399 : #fbbf24;
+                                            color: AppState.spine-selected-slot-fit-score >= 72 ? AppTheme.accent : AppTheme.warning;
                                             font-size: 12px;
                                             font-weight: 700;
                                         }
@@ -2261,9 +2262,9 @@ export component SpineWorkbenchPage inherits Rectangle {
             width: min(920px, parent.width - 40px);
             height: min(600px, parent.height - 40px);
             border-radius: 14px;
-            background: #101822;
+            background: AppTheme.panel;
             border-width: 1px;
-            border-color: #243447;
+            border-color: AppTheme.border;
 
             TouchArea { width: parent.width; height: parent.height; }
 
@@ -2276,7 +2277,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                     spacing: 8px;
                     Text {
                         text: (AppState.en ? "Segment & Assign · " : "原图分割与指定 · ") + AppState.spine-selected-slot-name;
-                        color: #f8fafc;
+                        color: AppTheme.text;
                         font-size: 15px;
                         font-weight: 700;
                         vertical-alignment: center;
@@ -2295,9 +2296,9 @@ export component SpineWorkbenchPage inherits Rectangle {
                     Rectangle {
                         horizontal-stretch: 68;
                         border-radius: 10px;
-                        background: #0c131b;
+                        background: AppTheme.panel-soft;
                         border-width: 1px;
-                        border-color: #1e2b3a;
+                        border-color: AppTheme.border;
                         clip: true;
 
                         Image {
@@ -2324,9 +2325,9 @@ export component SpineWorkbenchPage inherits Rectangle {
                     Rectangle {
                         width: 248px;
                         border-radius: 10px;
-                        background: #0c131b;
+                        background: AppTheme.panel-soft;
                         border-width: 1px;
-                        border-color: #1e2b3a;
+                        border-color: AppTheme.border;
 
                         VerticalLayout {
                             padding: 10px;
@@ -2336,7 +2337,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                                 text: (AppState.en ? "Click fragments to select/merge (" : "点击碎片点选或合并（已选 ")
                                     + AppState.spine-segment-selected-count
                                     + (AppState.en ? " selected)" : "）");
-                                color: #cbd5e1;
+                                color: AppTheme.muted;
                                 font-size: 11px;
                                 wrap: word-wrap;
                             }
@@ -2345,7 +2346,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                                 Text {
                                     text: (AppState.en ? "Click on canvas to place polygon vertices (" : "在左侧画布逐点绘制闭合多边形选区（节点 ")
                                         + AppState.spine-segment-pen-count + ")";
-                                    color: #cbd5e1;
+                                    color: AppTheme.muted;
                                     font-size: 11px;
                                     wrap: word-wrap;
                                 }
@@ -2364,15 +2365,15 @@ export component SpineWorkbenchPage inherits Rectangle {
                                     width: parent.width;
                                     height: 30px;
                                     border-radius: 6px;
-                                    background: isl.selected ? #10b9812c : #131c28;
+                                    background: isl.selected ? AppTheme.accent.with-alpha(0.17) : AppTheme.panel-soft;
                                     border-width: 1px;
-                                    border-color: isl.selected ? #10b981 : #243244;
+                                    border-color: isl.selected ? AppTheme.accent : AppTheme.border;
                                     Text {
                                         x: 8px;
                                         width: parent.width - 80px;
                                         height: parent.height;
                                         text: isl.label;
-                                        color: isl.selected ? #34d399 : #e2e8f0;
+                                        color: isl.selected ? AppTheme.accent : AppTheme.text;
                                         font-size: 11px;
                                         vertical-alignment: center;
                                     }
@@ -2381,7 +2382,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                                         width: 64px;
                                         height: parent.height;
                                         text: isl.size-label;
-                                        color: #64748b;
+                                        color: AppTheme.muted;
                                         font-size: 10px;
                                         horizontal-alignment: right;
                                         vertical-alignment: center;
@@ -2428,9 +2429,9 @@ export component SpineWorkbenchPage inherits Rectangle {
             width: min(640px, parent.width - 48px);
             height: min(490px, parent.height - 48px);
             border-radius: 14px;
-            background: #101822;
+            background: AppTheme.panel;
             border-width: 1px;
-            border-color: #243447;
+            border-color: AppTheme.border;
 
             TouchArea { width: parent.width; height: parent.height; }
 
@@ -2443,7 +2444,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                     Text {
                         horizontal-stretch: 1;
                         text: AppState.en ? "AI Part Rework" : "部件局部返工";
-                        color: #f8fafc;
+                        color: AppTheme.text;
                         font-size: 16px;
                         font-weight: 700;
                         vertical-alignment: center;
@@ -2454,7 +2455,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                 Text {
                     text: (AppState.en ? "Select parts to regenerate (" : "勾选需要 AI 局部返工重绘的部件（已选 ")
                         + AppState.spine-rework-selected-count + (AppState.en ? " selected):" : " 个）：");
-                    color: #94a3b8;
+                    color: AppTheme.weak;
                     font-size: 12px;
                 }
 
@@ -2473,23 +2474,23 @@ export component SpineWorkbenchPage inherits Rectangle {
 
                 Text {
                     text: AppState.en ? "Rework instructions (optional, isolated to Spine Rework):" : "返工要求（选填，仅作用于当前部件返工）：";
-                    color: #cbd5e1;
+                    color: AppTheme.muted;
                     font-size: 12px;
                     font-weight: 600;
                 }
                 Rectangle {
                     vertical-stretch: 1;
                     border-radius: 8px;
-                    background: #0c131b;
+                    background: AppTheme.panel-soft;
                     border-width: 1px;
-                    border-color: #243244;
+                    border-color: AppTheme.border;
                     TextInput {
                         x: 10px;
                         y: 8px;
                         width: parent.width - 20px;
                         height: parent.height - 16px;
                         text <=> AppState.spine-rework-prompt;
-                        color: #f1f5f9;
+                        color: AppTheme.text;
                         font-size: 12px;
                         wrap: word-wrap;
                     }
@@ -2500,7 +2501,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                         text: AppState.en
                             ? "e.g. Sharper armor outline, brighter glowing blade, remove edge artifacts..."
                             : "例如：武器细节更精致、边缘清晰无毛刺、与身体配色更统一...";
-                        color: #64748b;
+                        color: AppTheme.muted;
                         font-size: 12px;
                         wrap: word-wrap;
                     }
@@ -2537,9 +2538,9 @@ export component SpineWorkbenchPage inherits Rectangle {
             width: min(640px, parent.width - 48px);
             height: min(510px, parent.height - 48px);
             border-radius: 14px;
-            background: #101822;
+            background: AppTheme.panel;
             border-width: 1px;
-            border-color: #243447;
+            border-color: AppTheme.border;
 
             TouchArea { width: parent.width; height: parent.height; }
 
@@ -2552,7 +2553,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                     Text {
                         horizontal-stretch: 1;
                         text: (AppState.en ? "Part Variants · " : "新增部件款式 · ") + AppState.spine-selected-slot-name;
-                        color: #f8fafc;
+                        color: AppTheme.text;
                         font-size: 16px;
                         font-weight: 700;
                         vertical-alignment: center;
@@ -2563,19 +2564,19 @@ export component SpineWorkbenchPage inherits Rectangle {
                 HorizontalLayout {
                     height: 32px;
                     spacing: 8px;
-                    Text { width: 62px; text: AppState.en ? "Name" : "款式名称"; color: #94a3b8; font-size: 12px; vertical-alignment: center; }
+                    Text { width: 62px; text: AppState.en ? "Name" : "款式名称"; color: AppTheme.weak; font-size: 12px; vertical-alignment: center; }
                     Rectangle {
                         horizontal-stretch: 1;
                         border-radius: 7px;
-                        background: #0c131b;
+                        background: AppTheme.panel-soft;
                         border-width: 1px;
-                        border-color: #243244;
+                        border-color: AppTheme.border;
                         TextInput {
                             x: 10px;
                             width: parent.width - 20px;
                             height: parent.height;
                             text <=> AppState.spine-variant-name-draft;
-                            color: #f1f5f9;
+                            color: AppTheme.text;
                             font-size: 12px;
                             vertical-alignment: center;
                         }
@@ -2585,16 +2586,16 @@ export component SpineWorkbenchPage inherits Rectangle {
                 Rectangle {
                     height: 76px;
                     border-radius: 8px;
-                    background: #0c131b;
+                    background: AppTheme.panel-soft;
                     border-width: 1px;
-                    border-color: #243244;
+                    border-color: AppTheme.border;
                     TextInput {
                         x: 10px;
                         y: 6px;
                         width: parent.width - 20px;
                         height: parent.height - 12px;
                         text <=> AppState.spine-variant-prompt;
-                        color: #f1f5f9;
+                        color: AppTheme.text;
                         font-size: 12px;
                         wrap: word-wrap;
                     }
@@ -2605,7 +2606,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                         text: AppState.en
                             ? "Describe the new weapon/armor variant (isolated to Part Variants)..."
                             : "输入新款式外观描述，例如：冰霜巨斧、暗金双刃（仅作用于部件款式）...";
-                        color: #64748b;
+                        color: AppTheme.muted;
                         font-size: 12px;
                         wrap: word-wrap;
                     }
@@ -2626,7 +2627,7 @@ export component SpineWorkbenchPage inherits Rectangle {
 
                 Text {
                     text: AppState.en ? "Available Styles for this Slot:" : "当前部位可用款式（点击切换预览）：";
-                    color: #94a3b8;
+                    color: AppTheme.weak;
                     font-size: 12px;
                 }
 
@@ -2638,9 +2639,9 @@ export component SpineWorkbenchPage inherits Rectangle {
                         width: parent.width;
                         height: 46px;
                         border-radius: 8px;
-                        background: v.active ? #10b98122 : #0c131b;
+                        background: v.active ? AppTheme.accent.with-alpha(0.13) : AppTheme.panel-soft;
                         border-width: 1px;
-                        border-color: v.active ? #10b981 : #1e2b3a;
+                        border-color: v.active ? AppTheme.accent : AppTheme.border;
 
                         if v.id != "__base__": Image {
                             x: 8px;
@@ -2655,7 +2656,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                             width: parent.width - 200px;
                             height: parent.height;
                             text: v.name + (v.active ? (AppState.en ? " (Active)" : "（使用中）") : "");
-                            color: v.active ? #34d399 : #e2e8f0;
+                            color: v.active ? AppTheme.accent : AppTheme.text;
                             font-size: 12px;
                             font-weight: v.active ? 700 : 500;
                             vertical-alignment: center;
@@ -2700,9 +2701,9 @@ export component SpineWorkbenchPage inherits Rectangle {
             width: min(640px, parent.width - 48px);
             height: min(480px, parent.height - 64px);
             border-radius: 14px;
-            background: #101822;
+            background: AppTheme.panel;
             border-width: 1px;
-            border-color: #243447;
+            border-color: AppTheme.border;
 
             TouchArea { width: parent.width; height: parent.height; }
 
@@ -2710,7 +2711,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                 x: 20px;
                 y: 16px;
                 text: AppState.en ? "Spine Generation History" : "生成记录";
-                color: #f8fafc;
+                color: AppTheme.text;
                 font-size: 16px;
                 font-weight: 700;
             }
@@ -2731,7 +2732,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                     width: parent.width;
                     y: 48px;
                     text: AppState.en ? "No generation jobs recorded yet." : "暂无生成记录。";
-                    color: #64748b;
+                    color: AppTheme.muted;
                     font-size: 12px;
                     horizontal-alignment: center;
                 }
@@ -2741,16 +2742,16 @@ export component SpineWorkbenchPage inherits Rectangle {
                     width: parent.width;
                     height: 56px;
                     border-radius: 8px;
-                    background: #0c131b;
+                    background: AppTheme.panel-soft;
                     border-width: 1px;
-                    border-color: #1e2b3a;
+                    border-color: AppTheme.border;
 
                     Text {
                         x: 12px;
                         y: 9px;
                         width: parent.width - 140px;
                         text: "[" + job.kind-label + "] " + job.title;
-                        color: #f1f5f9;
+                        color: AppTheme.text;
                         font-size: 12px;
                         font-weight: 600;
                         overflow: elide;
@@ -2760,7 +2761,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                         y: 30px;
                         width: parent.width - 140px;
                         text: job.created-at + "  ·  " + job.detail;
-                        color: #64748b;
+                        color: AppTheme.muted;
                         font-size: 11px;
                         overflow: elide;
                     }
@@ -2793,9 +2794,9 @@ export component SpineWorkbenchPage inherits Rectangle {
             width: min(620px, parent.width - 48px);
             height: min(460px, parent.height - 64px);
             border-radius: 14px;
-            background: #101822;
+            background: AppTheme.panel;
             border-width: 1px;
-            border-color: #243447;
+            border-color: AppTheme.border;
 
             TouchArea { width: parent.width; height: parent.height; }
 
@@ -2808,7 +2809,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                     Text {
                         horizontal-stretch: 1;
                         text: AppState.en ? "Export Spine 4.2 Package" : "导出确认";
-                        color: #f8fafc;
+                        color: AppTheme.text;
                         font-size: 16px;
                         font-weight: 700;
                         vertical-alignment: center;
@@ -2835,16 +2836,16 @@ export component SpineWorkbenchPage inherits Rectangle {
                 if AppState.spine-export-tab == "single": Rectangle {
                     vertical-stretch: 1;
                     border-radius: 10px;
-                    background: #0c131b;
+                    background: AppTheme.panel-soft;
                     border-width: 1px;
-                    border-color: #1e2b3a;
+                    border-color: AppTheme.border;
 
                     VerticalLayout {
                         padding: 14px;
                         spacing: 8px;
                         Text {
                             text: (AppState.en ? "Asset: " : "当前资源：") + AppState.spine-active-resource-name;
-                            color: #f1f5f9;
+                            color: AppTheme.text;
                             font-size: 13px;
                             font-weight: 600;
                         }
@@ -2852,7 +2853,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                             text: AppState.en
                                 ? "Output format: Spine 4.2.23 Standard Package (.json + .atlas + .png + manifest.json) with all calibrated transforms, Warp meshes, variants and custom part images baked in."
                                 : "输出格式：Spine 4.2.23 标准资源包（.json + .atlas + .png + manifest.json），自动烘焙当前全部部件位移、旋转、缩放、镜像、Warp 变形与自定义款式图。";
-                            color: #94a3b8;
+                            color: AppTheme.weak;
                             font-size: 12px;
                             wrap: word-wrap;
                         }
@@ -2862,9 +2863,9 @@ export component SpineWorkbenchPage inherits Rectangle {
                 if AppState.spine-export-tab == "multi": Rectangle {
                     vertical-stretch: 1;
                     border-radius: 10px;
-                    background: #0c131b;
+                    background: AppTheme.panel-soft;
                     border-width: 1px;
-                    border-color: #1e2b3a;
+                    border-color: AppTheme.border;
 
                     VerticalLayout {
                         padding: 10px;
@@ -2875,7 +2876,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                                 ? "Spine Standard Multi-Skin Package · Selected skins: "
                                 : "Spine 标准多皮肤数据包（共享 JSON + Atlas + 每皮肤一张 PNG） · 已选皮肤：")
                                 + AppState.spine-export-selected-count;
-                            color: #34d399;
+                            color: AppTheme.accent;
                             font-size: 11px;
                             font-weight: 600;
                         }
@@ -2889,9 +2890,9 @@ export component SpineWorkbenchPage inherits Rectangle {
                                 width: parent.width;
                                 height: 40px;
                                 border-radius: 7px;
-                                background: #131c28;
+                                background: AppTheme.panel-soft;
                                 border-width: 1px;
-                                border-color: item.export-selected ? #10b981 : #243244;
+                                border-color: item.export-selected ? AppTheme.accent : AppTheme.border;
 
                                 Rectangle {
                                     x: 8px;
@@ -2899,16 +2900,16 @@ export component SpineWorkbenchPage inherits Rectangle {
                                     width: 44px;
                                     height: 24px;
                                     border-radius: 6px;
-                                    background: item.export-selected ? #10b981 : #0c131b;
+                                    background: item.export-selected ? AppTheme.accent : AppTheme.panel-soft;
                                     border-width: 1px;
-                                    border-color: item.export-selected ? #34d399 : #334155;
+                                    border-color: item.export-selected ? AppTheme.accent : AppTheme.border;
                                     Text {
                                         width: parent.width;
                                         height: parent.height;
                                         text: item.export-selected
                                             ? (AppState.en ? "ON" : "已选")
                                             : (AppState.en ? "OFF" : "未选");
-                                        color: item.export-selected ? #042f2e : #64748b;
+                                        color: item.export-selected ? AppTheme.panel : AppTheme.muted;
                                         font-size: 11px;
                                         font-weight: 700;
                                         horizontal-alignment: center;
@@ -2926,7 +2927,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                                     width: 180px;
                                     height: parent.height;
                                     text: item.name;
-                                    color: #e2e8f0;
+                                    color: AppTheme.text;
                                     font-size: 12px;
                                     vertical-alignment: center;
                                     overflow: elide;
@@ -2937,15 +2938,15 @@ export component SpineWorkbenchPage inherits Rectangle {
                                     width: 180px;
                                     height: 28px;
                                     border-radius: 6px;
-                                    background: #0c131b;
+                                    background: AppTheme.panel-soft;
                                     border-width: 1px;
-                                    border-color: #243244;
+                                    border-color: AppTheme.border;
                                     TextInput {
                                         x: 8px;
                                         width: parent.width - 16px;
                                         height: parent.height;
                                         text: item.export-skin-name;
-                                        color: #cbd5e1;
+                                        color: AppTheme.muted;
                                         font-size: 11px;
                                         vertical-alignment: center;
                                         edited => { AppState.spine-update-export-skin-name(item.id, self.text); }
@@ -2991,9 +2992,9 @@ export component SpineWorkbenchPage inherits Rectangle {
             width: min(540px, parent.width - 48px);
             height: 276px;
             border-radius: 14px;
-            background: #101822;
+            background: AppTheme.panel;
             border-width: 1px;
-            border-color: #10b98180;
+            border-color: AppTheme.accent.with-alpha(0.50);
 
             TouchArea { width: parent.width; height: parent.height; }
 
@@ -3006,7 +3007,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                     Text {
                         horizontal-stretch: 1;
                         text: (AppState.en ? "Spine Workbench Guide (" : "Spine 工作台新手引导（") + (AppState.spine-guide-step + 1) + "/3" + (AppState.en ? ")" : "）");
-                        color: #34d399;
+                        color: AppTheme.accent;
                         font-size: 14px;
                         font-weight: 700;
                         vertical-alignment: center;
@@ -3020,7 +3021,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                         : (AppState.spine-guide-step == 1
                             ? (AppState.en ? "2. Confirm Character Concept & Generate Parts Atlas" : "第二步：上传参考图 / 生成形象，再一键生成整套拆件")
                             : (AppState.en ? "3. Precision Calibrate & Export Multi-Skin Spine Package" : "第三步：双屏校准、细节 Warp 精修与多皮肤标准导出"));
-                    color: #f8fafc;
+                    color: AppTheme.text;
                     font-size: 15px;
                     font-weight: 700;
                 }
@@ -3038,7 +3039,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                             : (AppState.en
                                 ? "Use Detail Edit (Overlay + Warp + Undo/Redo), Raw Sheet Segmentation (Fragments / Pen Polygon), Part Rework, and Part Variants before exporting a Spine 4.2 single or multi-skin package."
                                 : "进入双屏校准后，可使用「调整细节（叠加参考 + Warp 变形 + 撤销/重做）」、「原图分割（碎片点选 / 钢笔抠图）」、「部件返工」与「新增款式」，最终导出标准单皮肤或多皮肤 Spine 4.2 包。"));
-                    color: #cbd5e1;
+                    color: AppTheme.muted;
                     font-size: 12px;
                     wrap: word-wrap;
                 }
@@ -3087,9 +3088,9 @@ export component SpineWorkbenchPage inherits Rectangle {
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
             border-radius: 14px;
-            background: #101822;
+            background: AppTheme.panel;
             border-width: 1px;
-            border-color: #243447;
+            border-color: AppTheme.border;
 
             TouchArea {
                 width: parent.width;
@@ -3110,14 +3111,14 @@ export component SpineWorkbenchPage inherits Rectangle {
                         alignment: start;
                         Text {
                             text: AppState.en ? "Appearance & Style Description" : "形象与风格描述";
-                            color: #f8fafc;
+                            color: AppTheme.text;
                             font-size: 15px;
                             font-weight: 700;
                             vertical-alignment: center;
                         }
                         Text {
                             text: AppState.en ? "Spine Workbench Only" : "仅作用于当前 Spine 工作台";
-                            color: #64748b;
+                            color: AppTheme.muted;
                             font-size: 11px;
                             vertical-alignment: center;
                         }
@@ -3134,9 +3135,9 @@ export component SpineWorkbenchPage inherits Rectangle {
                 Rectangle {
                     vertical-stretch: 1;
                     border-radius: 10px;
-                    background: #0c131b;
+                    background: AppTheme.panel-soft;
                     border-width: 1px;
-                    border-color: spine-expanded-prompt-input.has-focus ? #10b98188 : #243244;
+                    border-color: spine-expanded-prompt-input.has-focus ? AppTheme.accent.with-alpha(0.53) : AppTheme.border;
                     clip: true;
 
                     spine-expanded-flick := Flickable {
@@ -3154,7 +3155,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                             width: parent.width;
                             height: max(parent.height, self.preferred-height);
                             text <=> AppState.spine-concept-prompt;
-                            color: #f1f5f9;
+                            color: AppTheme.text;
                             font-size: 13px;
                             single-line: false;
                             wrap: word-wrap;
@@ -3175,7 +3176,7 @@ export component SpineWorkbenchPage inherits Rectangle {
                         text: AppState.en
                             ? "Describe character style, outfit, weapon, color palette, and rendering style..."
                             : "输入角色风格、服装材质、武器造型与配色描述（仅作用于当前 Spine 工作台）...";
-                        color: #64748b;
+                        color: AppTheme.muted;
                         font-size: 12px;
                         wrap: word-wrap;
                     }
