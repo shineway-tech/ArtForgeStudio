@@ -7173,9 +7173,9 @@ mod tests {
         assert!(!app.contains("invoice-open"));
         assert!(!state.contains("invoice-open"));
         assert!(!state.contains("submit-invoice-request"));
-        // Keep the derived recharge-order model for backward-compatible local data while no
-        // unfinished invoice dialog is reachable from the production application shell.
-        assert!(state.contains("in-out property <[InvoiceOrderView]> invoice-orders: []"));
+        assert!(credits.contains("充值记录"));
+        assert!(credits.contains("AppState.recharge-records"));
+        assert!(state.contains("in-out property <[CreditRecord]> recharge-records: []"));
     }
 
     #[test]

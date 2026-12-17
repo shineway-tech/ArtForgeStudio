@@ -1,5 +1,6 @@
 import { ScrollView } from "std-widgets.slint";
 import { AppState } from "../app-state.slint";
+import { CreditRecord } from "../types.slint";
 import { CreditPlan } from "../components/credit-plan.slint";
 import { CreditRecordRow } from "../components/credit-record-row.slint";
 import { EmptyState } from "../components/empty-state.slint";
@@ -50,20 +51,47 @@ component CreditBalanceCard inherits Rectangle {
 }
 
 component CreditLedgerSection {
+    property <bool> show-recharges: false;
+    property <[CreditRecord]> records: root.show-recharges ? AppState.recharge-records : AppState.credit-records;
     height: 46px
-        + (AppState.credit-records.length == 0 ? 220px : AppState.credit-records.length * 86px)
+        + (root.records.length == 0 ? 220px : root.records.length * 86px)
         + (AppState.credit-ledger-message == "" ? 0px : 42px)
-        + (AppState.credit-records.length > 0 || AppState.credit-ledger-page > 1 ? 58px : 0px);
+        + (AppState.credit-ledger-has-next || AppState.credit-ledger-has-previous ? 58px : 0px);
 
     VerticalLayout {
         width: root.width;
         spacing: 10px;
 
-        SectionTitle { text: AppState.en ? "Credit Details" : "积分明细"; }
-        if AppState.credit-records.length == 0: EmptyState {}
-        if AppState.credit-records.length > 0: VerticalLayout {
+        HorizontalLayout {
+            height: 36px;
+            spacing: 8px;
+            PillButton {
+                width: 120px;
+                text: AppState.en ? "Credit details" : "积分明细";
+                active: !root.show-recharges;
+                clicked => { root.show-recharges = false; }
+            }
+            PillButton {
+                width: 150px;
+                text: AppState.en ? "Recharge history" : "充值记录";
+                active: root.show-recharges;
+                clicked => { root.show-recharges = true; }
+            }
+            Rectangle { horizontal-stretch: 1; background: transparent; }
+        }
+        if root.records.length == 0 && !root.show-recharges: EmptyState {}
+        if root.records.length == 0 && root.show-recharges: Text {
+            height: 220px;
+            text: AppState.credit-ledger-loading
+                ? (AppState.en ? "Loading…" : "加载中…")
+                : (AppState.en ? "No recharges on this page" : "本页暂无充值记录");
+            color: AppTheme.muted;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+        if root.records.length > 0: VerticalLayout {
             spacing: 10px;
-            for record in AppState.credit-records: CreditRecordRow { item: record; }
+            for record in root.records: CreditRecordRow { item: record; }
         }
         if AppState.credit-ledger-message != "": Rectangle {
             height: 32px;
@@ -80,7 +108,7 @@ component CreditLedgerSection {
                 overflow: elide;
             }
         }
-        if AppState.credit-records.length > 0 || AppState.credit-ledger-page > 1: Rectangle {
+        if AppState.credit-ledger-has-next || AppState.credit-ledger-has-previous: Rectangle {
             height: 48px;
             background: transparent;
             PillButton {

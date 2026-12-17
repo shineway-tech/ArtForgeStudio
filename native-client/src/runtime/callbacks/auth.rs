@@ -114,7 +114,6 @@ pub(super) fn prepare_activation_backend_projection(
         ui.push("".into(), |state, value| state.set_selected_credit_amount(value));
         ui.push("".into(), |state, value| state.set_selected_credit_price(value));
     }
-    let prepared_invoice_packs=packs.clone();
     ui.push(ModelRc::new(VecModel::from(packs)), |state, value| state.set_credit_packs(value));
     let available_plans = projection.plans.unwrap_or(&[]);
     ui.push(ModelRc::new(VecModel::from(
@@ -130,7 +129,7 @@ pub(super) fn prepare_activation_backend_projection(
             })
             .collect::<Vec<_>>(),
     )), |state, value| state.set_membership_plans(value));
-    let (ledger_ui,pagination)=prepare_activation_credit_ledger(&prepared_invoice_packs,projection.ledger.unwrap_or(&[]),snapshot.ledger_next_cursor.clone());
+    let (ledger_ui,pagination)=prepare_activation_credit_ledger(projection.ledger.unwrap_or(&[]),snapshot.ledger_next_cursor.clone());
     ui.append(ledger_ui);
     ui.push(ModelRc::new(VecModel::from(
         snapshot
@@ -1945,7 +1944,7 @@ pub(super) fn clear_billing_snapshot_state(app: &AppWindow, context: &AppContext
     state.set_membership_plans(ModelRc::new(VecModel::default())); state.set_membership_open(false);
     state.set_credit_balance("".into()); state.set_credit_reserved("".into());
     invalidate_credit_account_view(&context.store); reset_credit_ledger(app, &context.store, &[], None);
-    state.set_credit_packs(ModelRc::new(VecModel::default())); state.set_invoice_orders(ModelRc::new(VecModel::default()));
+    state.set_credit_packs(ModelRc::new(VecModel::default())); state.set_recharge_records(ModelRc::new(VecModel::default()));
     state.set_selected_credit_pack_code("".into()); state.set_selected_credit_amount("".into()); state.set_selected_credit_price("".into());
     state.set_payment_active(false); state.set_payment_dialog_open(false); state.set_payment_browser_ready(false);
     state.set_payment_status_message("".into()); state.set_payment_waiting_message("".into());
