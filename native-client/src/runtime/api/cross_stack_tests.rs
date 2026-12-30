@@ -1240,7 +1240,7 @@ fn cross_stack_generation_parameter_matrix_and_idempotency() {
             client_request_id: valid_id(),
             task_type: "image_generation".to_string(),
             model_code: "openai_image".to_string(),
-            quality: Some("8K".to_string()),
+            quality: Some("16K".to_string()),
             count: Some(1),
             aspect_ratio: Some("square".to_string()),
             ..prompt_request(valid_id(), "image")
@@ -1749,7 +1749,7 @@ fn cross_stack_image_task_fields_report_exact_validation_details() {
     request.count = None;
     cases.push((request, "count"));
     let mut request = image_request();
-    request.quality = Some("8K".to_string());
+    request.quality = Some("16K".to_string());
     cases.push((request, "quality"));
     let mut request = image_request();
     request.count = Some(0);
@@ -3552,7 +3552,7 @@ fn cross_stack_catalog_and_account_dto_invariants() {
         assert!(model.capabilities.is_object());
         assert!(!model.prices.is_empty());
         for price in &model.prices {
-            assert!(["standard", "1K", "2K", "4K"].contains(&price.quality.as_str()));
+            assert!(["standard", "1K", "2K", "4K", "8K"].contains(&price.quality.as_str()));
             assert!(price.credit_cost.parse::<u64>().expect("model credit cost") > 0);
             if let Some(edge) = price.max_long_edge {
                 assert!(edge > 0);

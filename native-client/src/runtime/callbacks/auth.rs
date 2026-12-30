@@ -302,7 +302,10 @@ fn prepare_activation_image_model(ui: &mut PreparedUiProjection, model: &ModelCa
     ui.push(model_display_name(model).into(), |state, value| state.set_image_model_name(value));
     ui.push(model_price(model, "1K"), |state, value| state.set_image_price_1k(value));
     ui.push(model_price(model, "2K"), |state, value| state.set_image_price_2k(value));
-    ui.push(model_price(model, "4K"), |state, value| state.set_image_price_4k(value));
+    ui.push(model_price(model, "4K"), |state, value| {
+        state.set_image_price_4k(value);
+        reconcile_image_settings(state);
+    });
 }
 
 fn prepare_activation_clear_image(ui: &mut PreparedUiProjection) {
@@ -3312,6 +3315,79 @@ mod tests {
         assert_eq!(state.get_viewer_regeneration_credit_cost(), "0");
         apply_model_catalog_projection(&app, &context, &[]);
         assert!(state.get_viewer_regeneration_credit_cost().is_empty());
+    }
+
+    #[test]
+    fn generation_quality_8k_respects_server_portrait_ratios() {
+        i_slint_backend_testing::init_no_event_loop();
+        let app = AppWindow::new().unwrap();
+        let context = AppContext::default();
+        wire_model_catalog_callbacks(&app, context.store.clone());
+        let state = app.global::<AppState>();
+        let mut models = owner_catalog_models();
+        let mut portrait = models[0].clone();
+        portrait.code = "limited-portrait".into();
+        portrait.capabilities["aspect_ratios"] = serde_json::json!(["1:1", "9:16"]);
+        models.push(portrait);
+        state.set_ratio("9:21".into());
+        apply_model_catalog_projection(&app, &context, &models);
+        assert!(state.get_portrait_ratio_fallback().is_empty());
+        assert_eq!(state.get_ratio(), "9:21");
+
+        state.invoke_select_image_model("limited-portrait".into());
+        assert_eq!(state.get_portrait_ratio_fallback(), "9:16");
+        assert_eq!(state.get_ratio(), "9:16");
+        state.set_ratio("9:21".into());
+        models.last_mut().unwrap().capabilities["aspect_ratios"] = serde_json::json!(["1:1"]);
+        apply_model_catalog_projection(&app, &context, &models);
+        assert_eq!(state.get_ratio(), "1:1");
+        models.last_mut().unwrap().capabilities["aspect_ratios"] = serde_json::json!(["1:1", "9:21"]);
+        state.set_ratio("9:21".into());
+        apply_model_catalog_projection(&app, &context, &models);
+        assert!(state.get_portrait_ratio_fallback().is_empty());
+        assert_eq!(state.get_ratio(), "9:21");
+    }
+
+    #[test]
+    fn generation_quality_8k_tracks_catalog_selection_and_price_changes() {
+        i_slint_backend_testing::init_no_event_loop();
+        let app = AppWindow::new().unwrap();
+        let context = AppContext::default();
+        wire_model_catalog_callbacks(&app, context.store.clone());
+        let state = app.global::<AppState>();
+        let mut models = owner_catalog_models();
+        let mut high_res = models[0].clone();
+        high_res.code = "high-resolution".into();
+        high_res.prices.push(ModelPrice {
+            quality: "8K".into(),
+            max_long_edge: Some(8192),
+            credit_cost: "75".into(),
+        });
+        models.push(high_res);
+        apply_model_catalog_projection(&app, &context, &models);
+        assert!(state.get_image_price_8k().is_empty());
+        state.invoke_select_image_model("high-resolution".into());
+        state.set_quality("8K".into());
+        state.set_count(3);
+        assert_eq!(state.get_image_price_8k(), "75");
+        assert_eq!(state.get_generation_estimated_credit_cost(), 225);
+
+        let high_res = models.last_mut().unwrap();
+        high_res.prices.last_mut().unwrap().credit_cost = "81".into();
+        apply_model_catalog_projection(&app, &context, &models);
+        assert_eq!(state.get_quality(), "8K");
+        assert_eq!(state.get_generation_estimated_credit_cost(), 243);
+        state.invoke_select_image_model("openai_image".into());
+        assert!(state.get_image_price_8k().is_empty());
+        assert_eq!(state.get_quality(), "4K");
+        assert_eq!(state.get_generation_estimated_credit_cost(), 99);
+
+        state.invoke_select_image_model("high-resolution".into());
+        state.set_quality("8K".into());
+        models.last_mut().unwrap().prices.pop();
+        apply_model_catalog_projection(&app, &context, &models);
+        assert_eq!(state.get_quality(), "4K");
+        assert!(state.get_image_price_8k().is_empty());
     }
 
     #[test]

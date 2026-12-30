@@ -11,7 +11,8 @@ const MEMORY_CACHE_LIMIT_BYTES: usize = 96 * 1024 * 1024;
 const DISK_CACHE_LIMIT_BYTES: u64 = 256 * 1024 * 1024;
 const DISK_CACHE_TARGET_BYTES: u64 = DISK_CACHE_LIMIT_BYTES * 4 / 5;
 const MAX_SOURCE_PIXELS: u64 = 100_000_000;
-const MAX_PREVIEW_SOURCE_PIXELS: u64 = 50_000_000;
+// An 8K square is 67.1 MP. Native wide aspect ratios may round slightly higher.
+const MAX_PREVIEW_SOURCE_PIXELS: u64 = 70_000_000;
 const PREVIEW_WORKER_COUNT: usize = 1;
 const PREVIEW_QUEUE_CAPACITY: usize = 256;
 const DISK_CLEANUP_WRITE_BYTES: u64 = 8 * 1024 * 1024;
@@ -31,6 +32,10 @@ impl PreparedDeliveryPreview {
     }
 }
 
+fn preview_dimensions_allowed(width: u32, height: u32) -> bool {
+    width > 0 && height > 0 && u64::from(width) * u64::from(height) <= MAX_PREVIEW_SOURCE_PIXELS
+}
+
 pub(super) fn prepare_delivery_preview_for_namespace(
     authority: &NamespaceStorageAuthority,
     file: &mut NamespaceManagedFile,
@@ -42,9 +47,7 @@ pub(super) fn prepare_delivery_preview_for_namespace(
         let mut decoder = reader.into_decoder()?;
         let (width, height) = decoder.dimensions();
         anyhow::ensure!(
-            width > 0
-                && height > 0
-                && u64::from(width) * u64::from(height) <= MAX_PREVIEW_SOURCE_PIXELS,
+            preview_dimensions_allowed(width, height),
             "delivery image dimensions exceed preview policy"
         );
         let orientation = decoder.orientation()?;
@@ -829,14 +832,11 @@ fn load_or_create_preview_pixels_if(
         Err(_error) if macos_native_preview_source(path) => None,
         Err(error) => return Err(error),
     };
-    if known_dimensions.is_some_and(|(width, height)| {
-        u64::from(width).saturating_mul(u64::from(height)) > MAX_PREVIEW_SOURCE_PIXELS
-    }) {
+    if known_dimensions.is_some_and(|(width, height)| !preview_dimensions_allowed(width, height)) {
         anyhow::bail!("图片尺寸过大，无法安全生成缩略图");
     }
     let (decoded, _) = decode_image_file(path)?;
-    let decoded_pixels = u64::from(decoded.width()).saturating_mul(u64::from(decoded.height()));
-    if decoded_pixels == 0 || decoded_pixels > MAX_PREVIEW_SOURCE_PIXELS {
+    if !preview_dimensions_allowed(decoded.width(), decoded.height()) {
         anyhow::bail!("图片尺寸过大，无法安全生成缩略图");
     }
     let preview = if decoded.width().max(decoded.height()) > longest_edge {
@@ -1175,6 +1175,17 @@ fn preview_cache_path_identity(path: &Path) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn generation_quality_8k_fits_delivery_and_gallery_pixel_budget() {
+        for (width, height) in [(8192, 8192), (10880, 6120), (5376, 12544)] {
+            assert!(preview_dimensions_allowed(width, height));
+        }
+        assert!(!preview_dimensions_allowed(0, 8192));
+        assert!(!preview_dimensions_allowed(8192, 0));
+        assert!(!preview_dimensions_allowed(10000, 10000));
+        assert!(!preview_dimensions_allowed(u32::MAX, u32::MAX));
+    }
 
     #[test]
     fn preview_purposes_keep_ui_images_bounded() {

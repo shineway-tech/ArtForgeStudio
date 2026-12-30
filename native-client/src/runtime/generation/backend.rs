@@ -1600,6 +1600,8 @@ pub(super) fn start_backend_generation_with_billing_scope(
     );
     let ratio = if side_scroll_map_canvas {
         normalize_side_scroll_map_ratio(&ratio)
+    } else if ratio == "9:21" && !state.get_portrait_ratio_fallback().is_empty() {
+        state.get_portrait_ratio_fallback().to_string()
     } else {
         ratio
     };

@@ -55,6 +55,7 @@ pub(super) fn normalize_creation_mode_for_category(_category: &str, creation: &s
 
 pub(super) fn normalized_quality(quality: &str) -> &'static str {
     match quality.trim().to_ascii_uppercase().as_str() {
+        "8K" => "8K",
         "4K" => "4K",
         "2K" => "2K",
         _ => "1K",
@@ -63,6 +64,7 @@ pub(super) fn normalized_quality(quality: &str) -> &'static str {
 
 pub(super) fn pixel_dimensions_for(ratio: &str, quality: &str) -> (i32, i32) {
     let max_edge = match normalized_quality(quality) {
+        "8K" => 8192,
         "4K" => 3840,
         "2K" => 2560,
         _ => 1024,
@@ -117,7 +119,10 @@ pub(super) fn ratio_from_actual_dimensions(width: i32, height: i32) -> String {
 
 pub(super) fn quality_from_actual_dimensions(width: i32, height: i32) -> String {
     let longest = width.max(height);
-    if longest > 2560 {
+    // Wide 4K outputs can have a long edge well beyond 4096.
+    if longest >= 7680 {
+        "8K".to_string()
+    } else if longest > 2560 {
         "4K".to_string()
     } else if longest > 1024 {
         "2K".to_string()

@@ -966,6 +966,19 @@ mod tests {
         })
     }
 
+    #[test]
+    fn generation_quality_8k_preserves_model_and_quality_on_the_wire() {
+        let mut request = image_generation_request();
+        request.model_code = "high-resolution".into();
+        request.quality = Some("8K".into());
+        let body = serde_json::to_value(request).unwrap();
+        assert_eq!(body["quality"], "8K");
+        assert_eq!(body["model_code"], "high-resolution");
+        assert_eq!(body["aspect_ratio"], "16:9");
+        assert_eq!(body["count"], 2);
+        assert!(body.get("credit_cost").is_none());
+    }
+
     fn prompt_creation_request() -> CreatePromptOptimization {
         CreatePromptOptimization {
             client_request_id: "prompt-key".to_string(),

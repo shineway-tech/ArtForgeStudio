@@ -159,6 +159,7 @@ export component InlineCardChooser {
                 ImageSettingPill { text: "1K"; selected: AppState.quality == "1K"; clicked => { AppState.quality = "1K"; } }
                 ImageSettingPill { text: "2K"; selected: AppState.quality == "2K"; clicked => { AppState.quality = "2K"; } }
                 ImageSettingPill { text: "4K"; selected: AppState.quality == "4K"; clicked => { AppState.quality = "4K"; } }
+                if AppState.image-price-8k != "": ImageSettingPill { text: "8K"; selected: AppState.quality == "8K"; clicked => { AppState.quality = "8K"; } }
             }
 
             Text { x: 18px; y: 114px; width: parent.width - 36px; height: 22px; text: AppState.en ? "Aspect ratio" : "宽高比"; color: AppTheme.muted; font-size: 12px; vertical-alignment: center; }
@@ -177,7 +178,7 @@ export component InlineCardChooser {
                 }
                 Row {
                     ImageRatioOption { value: "21:9"; selected: AppState.ratio == "21:9"; clicked => { AppState.ratio = "21:9"; } }
-                    ImageRatioOption { value: "9:21"; selected: AppState.ratio == "9:21"; clicked => { AppState.ratio = "9:21"; } }
+                    if AppState.portrait-ratio-fallback == "": ImageRatioOption { value: "9:21"; selected: AppState.ratio == "9:21"; clicked => { AppState.ratio = "9:21"; } }
                 }
             }
 

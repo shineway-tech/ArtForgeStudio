@@ -134,6 +134,18 @@ mod tests {
     }
 
     #[test]
+    fn generation_quality_8k_preserves_portrait_and_landscape_metadata() {
+        assert_eq!(normalized_quality(" 8k "), "8K");
+        assert_eq!(pixel_dimensions_for("1:1", "8K"), (8192, 8192));
+        assert_eq!(pixel_dimensions_for("16:9", "8K"), (8192, 4608));
+        assert_eq!(pixel_dimensions_for("9:16", "8K"), (4608, 8192));
+        assert_eq!(quality_from_actual_dimensions(8192, 8192), "8K");
+        assert_eq!(quality_from_actual_dimensions(4320, 7680), "8K");
+        assert_eq!(quality_from_actual_dimensions(5504, 3072), "4K");
+        assert_eq!(quality_from_actual_dimensions(4096, 4096), "4K");
+    }
+
+    #[test]
     fn delivered_images_are_labeled_from_actual_dimensions() {
         let delivery = include_str!("generation/controller.rs");
 
@@ -4331,7 +4343,7 @@ mod tests {
         assert!(chinese.contains("任意两个主体之间必须保留清晰、连续的纯色背景间距"));
         assert!(chinese.contains("主体的轮廓、服装、武器、装备、特效和阴影均不得互相接触、重叠或连接"));
         assert!(chinese.contains("空间不足时必须统一缩小所有主体"));
-        assert!(chinese.contains("保持所选画布比例及正常2K或4K输出尺寸不变"));
+        assert!(chinese.contains("保持所选画布比例和输出分辨率不变"));
         assert!(chinese.contains("确保每个主体都能被单独完整抠图"));
 
         let english =
@@ -4343,7 +4355,7 @@ mod tests {
             "No silhouettes, clothing, weapons, gear, effects, or shadows may touch, overlap, or connect"
         ));
         assert!(english.contains("uniformly scale down all subjects"));
-        assert!(english.contains("keep the selected canvas ratio and normal 2K or 4K output dimensions unchanged"));
+        assert!(english.contains("keep the selected canvas ratio and output resolution unchanged"));
         assert!(english.contains("each subject can be cleanly extracted on its own"));
     }
 
@@ -5089,7 +5101,8 @@ mod tests {
             chooser.contains("border-color: root.selected ? AppTheme.accent : AppTheme.border;")
         );
         assert_eq!(chooser.matches("ImageRatioOption { value:").count(), 9);
-        assert_eq!(chooser.matches("ImageSettingPill { text:").count(), 7);
+        assert_eq!(chooser.matches("ImageSettingPill { text:").count(), 8);
+        assert!(chooser.contains("if AppState.image-price-8k != \"\": ImageSettingPill { text: \"8K\""));
         assert!(panel.contains("settings-row := HorizontalLayout"));
         assert!(panel.contains("y: negative-editor.y + negative-editor.height + 12px"));
         assert!(panel.contains("CreationModeChip { width: 100px; height: 42px; }"));
@@ -6493,7 +6506,13 @@ mod tests {
         assert!(node.contains("空图片节点"));
         assert!(node.contains("空视频节点"));
         assert!(node.contains("空音频节点"));
-        assert!(node.contains("上传图片"));
+        let (_, image_menu) = page
+            .split_once("if root.image-insert-open: Rectangle")
+            .expect("image insert menu");
+        let (upload_choice, _) = image_menu
+            .split_once("root.upload-board-image();")
+            .expect("upload image action");
+        assert!(upload_choice.contains("上传图片"));
         assert!(node.contains("上传视频"));
         assert!(node.contains("上传音频"));
         assert!(node.contains("AppState.model-image-options"));

@@ -944,6 +944,7 @@ fn restore_asset_regeneration_inputs(
     if !item.quality.trim().is_empty() {
         state.set_quality(item.quality.clone().into());
     }
+    reconcile_image_settings(&state);
     if !item.kind.trim().is_empty() {
         state.set_mode(item.kind.clone().into());
     }

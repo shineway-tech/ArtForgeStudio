@@ -80,8 +80,44 @@ pub(super) fn sync_style_analysis_selection(state: &AppState) -> StyleAnalysisSe
     selection
 }
 
+fn portrait_ratio_fallback(model: &CatalogModelView) -> Option<&'static str> {
+    let capabilities: serde_json::Value = serde_json::from_str(model.capability_json.as_str()).ok()?;
+    let ratios = capabilities.get("aspect_ratios")?.as_array()?;
+    if ratios.is_empty() || ratios.iter().any(|ratio| ratio == "9:21") {
+        None
+    } else if ratios.iter().any(|ratio| ratio == "9:16") {
+        Some("9:16")
+    } else {
+        Some("1:1")
+    }
+}
+
+pub(super) fn reconcile_image_settings(state: &AppState) {
+    let fallback = state.get_portrait_ratio_fallback();
+    if state.get_ratio() == "9:21" && !fallback.is_empty() {
+        state.set_ratio(fallback);
+    }
+    if state.get_quality() != "8K" || !state.get_image_price_8k().is_empty() {
+        return;
+    }
+    let models = state.get_catalog_models();
+    let code = state.get_image_model();
+    let fallback = ["4K", "2K", "1K"]
+        .into_iter()
+        .find(|quality| !state.invoke_model_credit_cost(models.clone(), code.clone(), (*quality).into()).is_empty())
+        .unwrap_or("2K");
+    state.set_quality(fallback.into());
+}
+
 pub(super) fn wire_model_catalog_callbacks(app: &AppWindow, store: Rc<RefCell<Store>>) {
     let state = app.global::<AppState>();
+    state.on_model_portrait_ratio_fallback(|models, code| {
+        models.iter()
+            .find(|model| model.purpose == "image_generation" && model.code == code)
+            .and_then(|model| portrait_ratio_fallback(&model))
+            .unwrap_or_default()
+            .into()
+    });
     state.on_model_credit_cost(|models, code, quality| {
         models.iter()
             .find(|model| model.purpose == "image_generation" && model.code == code)
@@ -223,6 +259,7 @@ pub(super) fn wire_model_catalog_callbacks(app: &AppWindow, store: Rc<RefCell<St
                     state.set_image_price_1k(selected.price_1k);
                     state.set_image_price_2k(selected.price_2k);
                     state.set_image_price_4k(selected.price_4k);
+                    reconcile_image_settings(&state);
                     save_local_store(&app, &store.borrow());
                 }
             }

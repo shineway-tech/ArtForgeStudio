@@ -1256,6 +1256,7 @@ component CanvasNodeCard {
     }
 
     function image-width-text() -> string {
+        if AppState.quality == "8K" { return AppState.en ? "Auto" : "自动"; }
         if AppState.ratio == "2:3" { return "680"; }
         if AppState.ratio == "3:4" { return "768"; }
         if AppState.ratio == "4:5" { return "816"; }
@@ -1266,6 +1267,7 @@ component CanvasNodeCard {
     }
 
     function image-height-text() -> string {
+        if AppState.quality == "8K" { return AppState.en ? "Auto" : "自动"; }
         if AppState.ratio == "3:2" { return "680"; }
         if AppState.ratio == "4:3" { return "768"; }
         if AppState.ratio == "5:4" { return "816"; }
@@ -2455,6 +2457,7 @@ component CanvasNodeCard {
                     CanvasOptionPill { text: "1K"; selected: AppState.quality == "1K"; clicked => { AppState.quality = "1K"; } }
                     CanvasOptionPill { text: "2K"; selected: AppState.quality == "2K"; clicked => { AppState.quality = "2K"; } }
                     CanvasOptionPill { text: "4K"; selected: AppState.quality == "4K"; clicked => { AppState.quality = "4K"; } }
+                    if AppState.image-price-8k != "": CanvasOptionPill { text: "8K"; selected: AppState.quality == "8K"; clicked => { AppState.quality = "8K"; } }
                 }
                 Text { x: 18px; y: 158px; width: parent.width - 36px; height: 22px; text: AppState.en ? "Aspect ratio" : "宽高比"; color: #d7d1cb; font-size: 12px; vertical-alignment: center; }
                 GridLayout {
@@ -2482,7 +2485,7 @@ component CanvasNodeCard {
                     }
                     if AppState.canvas-workflow-id != "side-scroll-map": Row {
                         CanvasRatioOption { width: 78px; value: "21:9"; label: "21:9"; selected: AppState.ratio == "21:9"; clicked => { AppState.ratio = "21:9"; } }
-                        CanvasRatioOption { width: 78px; value: "9:21"; label: "9:21"; selected: AppState.ratio == "9:21"; clicked => { AppState.ratio = "9:21"; } }
+                        if AppState.portrait-ratio-fallback == "": CanvasRatioOption { width: 78px; value: "9:21"; label: "9:21"; selected: AppState.ratio == "9:21"; clicked => { AppState.ratio = "9:21"; } }
                     }
                 }
                 Text { x: 18px; y: AppState.canvas-workflow-id == "side-scroll-map" ? 230px : 402px; width: parent.width - 36px; height: 22px; text: AppState.en ? "Generation count" : "生成张数"; color: #d7d1cb; font-size: 12px; vertical-alignment: center; }
@@ -5827,6 +5830,7 @@ export component InfiniteCanvasPage {
                 CanvasOptionPill { text: "1K"; selected: AppState.quality == "1K"; clicked => { AppState.quality = "1K"; } }
                 CanvasOptionPill { text: "2K"; selected: AppState.quality == "2K"; clicked => { AppState.quality = "2K"; } }
                 CanvasOptionPill { text: "4K"; selected: AppState.quality == "4K"; clicked => { AppState.quality = "4K"; } }
+                if AppState.image-price-8k != "": CanvasOptionPill { text: "8K"; selected: AppState.quality == "8K"; clicked => { AppState.quality = "8K"; } }
             }
             Text {
                 x: 16px;
@@ -5863,7 +5867,7 @@ export component InfiniteCanvasPage {
                     }
                     if AppState.canvas-workflow-id != "side-scroll-map": Row {
                         CanvasOptionPill { width: 72px; height: 32px; text: "21:9"; selected: AppState.ratio == "21:9"; clicked => { AppState.ratio = "21:9"; } }
-                        CanvasOptionPill { width: 72px; height: 32px; text: "9:21"; selected: AppState.ratio == "9:21"; clicked => { AppState.ratio = "9:21"; } }
+                        if AppState.portrait-ratio-fallback == "": CanvasOptionPill { width: 72px; height: 32px; text: "9:21"; selected: AppState.ratio == "9:21"; clicked => { AppState.ratio = "9:21"; } }
                     }
             }
         }

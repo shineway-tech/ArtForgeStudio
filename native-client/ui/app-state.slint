@@ -393,6 +393,8 @@ export global AppState {
     in-out property <string> canvas-node-info-json: "";
     in-out property <string> asset-type: "character";
     in-out property <string> ratio: "1:1";
+    pure callback model-portrait-ratio-fallback([CatalogModelView], string) -> string;
+    out property <string> portrait-ratio-fallback: model-portrait-ratio-fallback(catalog-models, image-model);
     in-out property <bool> ratio-more-open: true;
     in-out property <string> quality: "2K";
     in-out property <int> count: 1;
@@ -404,7 +406,9 @@ export global AppState {
     in-out property <int> image-price-1k: 0;
     in-out property <int> image-price-2k: 0;
     in-out property <int> image-price-4k: 0;
-    out property <int> generation-credit-unit-cost: quality == "4K" ? image-price-4k : (quality == "2K" ? image-price-2k : image-price-1k);
+    out property <string> image-price-8k: model-credit-cost(catalog-models, image-model, "8K");
+    out property <int> generation-credit-unit-cost: quality == "8K" ? round(image-price-8k.to-float())
+        : (quality == "4K" ? image-price-4k : (quality == "2K" ? image-price-2k : image-price-1k));
     out property <int> generation-estimated-credit-cost: generation-credit-unit-cost * count;
     in-out property <bool> generating: false;
     in-out property <int> generation-loading-count: 0;
